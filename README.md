@@ -56,3 +56,29 @@ npm run package:win -- path/to/game.zip
 床や壁には `static`、アイテムには `trigger` を指定します。トリガーの `once: true` は最初の接触でオブジェクトを消します。アクションは `{"type":"score","amount":1}`、`{"type":"sound","assetId":"素材ID"}`、`{"type":"scene","sceneId":"シーンID","minimumScore":3}` が使えます。UIテキストの `{score}` は現在のシーンのスコアに置き換わります。動的箱は重力と接触を扱います。回転する剛体、反発、球形コライダーはこの実装の範囲外です。
 
 ブラウザ版は [GitHub Pages](https://rain08080-0o0x.github.io/browser-engine/) から開けます。
+
+## タスク9 — JavaScript
+
+オブジェクトを選び、インスペクターの「JavaScript」でコードと公開プロパティ（数値・文字列・真偽値のJSONオブジェクト）を設定します。保存と再生で同じプロジェクトに含まれます。
+
+```js
+function onStart() {
+  api.log(properties.message);
+}
+
+function onUpdate(dt) {
+  if (api.isPressed("KeyE")) api.move(0, 0, dt);
+}
+```
+
+公開プロパティを `{"message":"開始"}` にすると、再生時にログへ表示されます。ほかに `onAction(uiNodeId)`、`onTriggerEnter(otherNodeId)`、`onDestroy()` が使えます。APIには `api.position`、`api.setText(nodeId, text)`、`api.playSound(assetId)`、`api.loadScene(sceneId)` があります。フレーム更新はWorkerが空いているときに送られます。移動APIは直に座標を変更するため、壁との衝突を伴う移動にはキーボード移動とコライダーを使ってください。
+
+スクリプトはQuickJS WASM内で実行し、Workerとの間でデータだけを渡します。スクリプトからDOM・ネットワーク・ファイルに直接アクセスするAPIはありません。例外や時間制限を超えたスクリプトは停止し、エディタにエラーを表示します。
+
+## タスク10 — Windows出力
+
+[エディタ](https://rain08080-0o0x.github.io/browser-engine/)の「Windows出力」を押します。実行環境の取得と照合が終わると、`BrowserEngineGame-win-x64.zip` をダウンロードできます。Windows 11 x64でZIPをすべて展開し、`BrowserEngineDemo.exe` を起動してください。
+
+GitHub Actionsがエディタのコミットに対応するElectronテンプレートをビルドして、GitHub Pagesで配信します。プロジェクトと素材はブラウザ内でテンプレートに結合します。出力対象はボタンを押した時点の内容です。テンプレート取得中は進捗が表示され、中止した場合は出力ボタンからやり直せます。
+
+ローカルで同じ出力経路を検証する場合は `npm run build`、`node scripts/package-win.mjs --template`、`node scripts/publish-template.mjs` の順に実行し、`npx vite preview` で配信します。素材付きプロジェクトのCLI梱包も引き続き利用できます。

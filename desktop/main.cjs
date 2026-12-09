@@ -4,7 +4,7 @@ const { pathToFileURL } = require('node:url');
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'game',
-  privileges: { standard: true, secure: true, supportFetchAPI: true },
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
 }]);
 
 app.whenReady().then(async () => {

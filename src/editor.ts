@@ -381,6 +381,41 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     } catch (error) { status.textContent = `素材の取り込みに失敗しました — ${String(error)}`; }
     finally { busy = false; }
   };
+  const exportButton = element<HTMLButtonElement>('export-win');
+  const cancelExport = element<HTMLButtonElement>('cancel-export');
+  const exportStatus = element('export-status');
+  let exporting: AbortController | undefined;
+  cancelExport.onclick = () => exporting?.abort();
+  exportButton.onclick = async () => {
+    if (exporting) return;
+    const controller = new AbortController();
+    exporting = controller;
+    exportButton.disabled = true;
+    cancelExport.hidden = false;
+    exportStatus.hidden = false;
+    const snapshot = project;
+    const bytes = selectedFiles();
+    try {
+      const { exportWindows } = await import('./windows-export');
+      const result = await exportWindows(snapshot, bytes, controller.signal, message => {
+        exportStatus.textContent = message;
+      });
+      const url = URL.createObjectURL(result);
+      const link = document.createElement('a');
+      link.download = 'BrowserEngineGame-win-x64.zip';
+      link.href = url;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      exportStatus.textContent = 'Windows用ZIPを作成しました';
+    } catch (error) {
+      exportStatus.textContent = controller.signal.aborted ? 'Windows出力を中止しました' :
+        `Windows出力失敗 — ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      exporting = undefined;
+      exportButton.disabled = false;
+      cancelExport.hidden = true;
+    }
+  };
   element('save').onclick = () => {
     try {
       const url = URL.createObjectURL(new Blob([archiveProject(project, files)], { type: 'application/zip' }));

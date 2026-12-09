@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { parseArchive } from '../src/archive.ts';
 import { parseProject } from '../src/project.ts';
 
-const projectPath = process.argv[2] ?? 'src/demo.json';
+const template = process.argv[2] === '--template';
+const projectPath = template ? 'src/demo.json' : process.argv[2] ?? 'src/demo.json';
 const imported = projectPath.toLowerCase().endsWith('.zip');
 const { project, files } = imported
   ? await parseArchive(await readFile(projectPath))
@@ -19,7 +20,7 @@ const output = resolve('out');
 try {
   await mkdir(output, { recursive: true });
   await cp('dist', join(staging, 'dist'), { recursive: true });
-  await writeFile(join(staging, 'dist/game.json'), JSON.stringify(project));
+  if (!template) await writeFile(join(staging, 'dist/game.json'), JSON.stringify(project));
   await mkdir(join(staging, 'dist', 'assets'), { recursive: true });
   for (const [hash, bytes] of Object.entries(files)) {
     await writeFile(join(staging, 'dist', 'assets', hash), bytes);
@@ -33,7 +34,7 @@ try {
     electronVersion: electron.version, out: output, overwrite: true, asar: false,
     win32metadata: process.platform === 'win32' ? { ProductName: 'Browser Engine Demo' } : undefined,
   });
-  const archive = join(output, 'BrowserEngineDemo-win-x64.zip');
+  const archive = join(output, template ? 'BrowserEngineTemplate-win-x64.zip' : 'BrowserEngineDemo-win-x64.zip');
   await rm(archive, { force: true });
   if (process.platform === 'win32') {
     execFileSync('tar.exe', ['-a', '-c', '-f', archive, '-C', directory, '.'], { stdio: 'inherit' });
