@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "id": "box-demo",
+  "name": "箱の試作",
+  "startSceneId": "main",
+  "assets": [],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "本編",
+      "activeCameraId": "camera",
+      "nodes": [
+        {
+          "id": "camera",
+          "name": "カメラ",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              6,
+              -10
+            ],
+            "rotation": [
+              28,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "camera"
+            }
+          ]
+        },
+        {
+          "id": "light",
+          "name": "ライト",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "light"
+            }
+          ]
+        },
+        {
+          "id": "ground",
+          "name": "床",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "ground"
+            }
+          ]
+        },
+        {
+          "id": "actor",
+          "name": "箱",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0.5,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "keyboardMovement",
+              "speed": 4
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

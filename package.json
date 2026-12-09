@@ -1,0 +1,23 @@
+{
+  "name": "browser-engine",
+  "version": "1.0.0",
+  "description": "ブラウザで小さな3Dゲームを制作し、Windows x64向けに出力するゲームエンジンです。",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "package:win": "npm run build && node scripts/package-win.mjs"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@babylonjs/core": "^9.39.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

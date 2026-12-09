@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Browser Engine</title>
+  </head>
+  <body>
+    <header><h1>Browser Engine</h1><p id="status" role="status"></p></header>
+    <main>
+      <canvas id="viewport" tabindex="0" aria-label="3D ビュー"></canvas>
+      <aside id="controls" hidden>
+        <h2>箱の配置</h2>
+        <form id="coordinates">
+          <label>X <input name="x" type="number" required step="any" min="-100" max="100"></label>
+          <label>Y <input name="y" type="number" required step="any" min="-100" max="100"></label>
+          <label>Z <input name="z" type="number" required step="any" min="-100" max="100"></label>
+          <button>座標を適用</button>
+        </form>
+        <button id="play">再生</button>
+        <button id="save">JSONを保存</button>
+        <label class="file">JSONを読み込む<input id="open" type="file" accept=".json,application/json"></label>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
