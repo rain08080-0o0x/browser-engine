@@ -9,6 +9,8 @@
     <header>
       <h1>Browser Engine</h1>
       <nav id="actions" hidden aria-label="プロジェクト操作">
+        <button id="undo">元に戻す</button>
+        <button id="redo">やり直す</button>
         <button id="play">再生</button>
         <button id="save">JSONを保存</button>
         <label class="file">JSONを読み込む<input id="open" type="file" accept=".json,application/json"></label>
@@ -18,11 +20,26 @@
     <main>
       <aside id="hierarchy" hidden>
         <h2>階層</h2>
+        <div class="tools">
+          <select id="add-kind" aria-label="追加する種類">
+            <option value="box">箱</option><option value="empty">空オブジェクト</option>
+            <option value="ground">床</option><option value="camera">カメラ</option><option value="light">ライト</option>
+          </select>
+          <button id="add">追加</button>
+          <button id="duplicate">複製</button>
+          <button id="delete">削除</button>
+        </div>
         <div id="nodes"></div>
       </aside>
       <canvas id="viewport" tabindex="0" aria-label="3D ビュー"></canvas>
       <aside id="inspector" hidden>
         <h2>インスペクター</h2>
+        <label>親オブジェクト <select id="parent"></select></label>
+        <div class="tools" id="gizmo-tools" aria-label="ギズモ">
+          <button data-mode="position">移動</button>
+          <button data-mode="rotation">回転</button>
+          <button data-mode="scale">拡縮</button>
+        </div>
         <form id="transform"></form>
         <p id="components"></p>
       </aside>

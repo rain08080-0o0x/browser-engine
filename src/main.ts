@@ -16,9 +16,6 @@ async function start() {
     project = parseProject(await response.json());
   }
   const runtime = createRuntime(canvas);
-  window.addEventListener('pagehide', event => {
-    if (!event.persisted) runtime.dispose();
-  });
   if (player) {
     runtime.load(project, true);
     status.textContent = 'WASD または矢印キーで箱を操作';
@@ -27,6 +24,9 @@ async function start() {
   } else {
     startEditor(canvas, runtime, project);
   }
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) runtime.dispose();
+  });
 }
 
 start().catch(error => {
