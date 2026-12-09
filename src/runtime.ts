@@ -1,3 +1,4 @@
+import { createScriptHost, type ScriptCommand } from './script-host';
 import { createGameUi } from './game-ui';
 import type { GameAction } from './project';
 import { Engine } from '@babylonjs/core/Engines/engine';
@@ -17,6 +18,15 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   let nextSceneId: string | undefined;
   let projectData: Project | undefined;
   let assetFiles: AssetFiles = {};
+  const diagnostics = document.getElementById('script-log')!;
+  const scripts = new Map<string, ReturnType<typeof createScriptHost>>();
+  function report(message: string) {
+    const row = document.createElement('li');
+    row.textContent = message;
+    diagnostics.append(row);
+    if (diagnostics.children.length > 50) diagnostics.firstElementChild?.remove();
+    document.getElementById('diagnostics')!.hidden = false;
+  }
   const keys = new Set<string>();
   const movementKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
   const pressed = (...codes: string[]) => Number(codes.some(code => keys.has(code)));
@@ -69,14 +79,41 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     }
   }
 
+  function payload(id: string, argument?: string | number) {
+    return { position: current?.nodes.get(id)?.position.asArray() ?? [0, 0, 0], keys: [...keys], argument };
+  }
+
+  function closeScripts() {
+    for (const [id, script] of scripts) script.dispose(payload(id));
+    scripts.clear();
+  }
+
+  function applyScript(id: string, command: ScriptCommand) {
+    switch (command.type) {
+      case 'move': current?.nodes.get(id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
+      case 'log': report(`${id}: ${command.text}`); break;
+      case 'scene':
+        if (projectData?.scenes.some(scene => scene.id === command.id)) nextSceneId ??= command.id;
+        break;
+      case 'sound':
+        if (projectData?.assets.some(asset => asset.id === command.id && asset.kind === 'audio')) ui?.play(command.id);
+        break;
+      case 'text': ui?.setText(command.id, command.text); break;
+    }
+  }
+
   function load(project: Project, playing: boolean, files: AssetFiles = {}, sceneId = project.startSceneId) {
     const source = project.scenes.find(scene => scene.id === sceneId) ?? startScene(project);
-    const next = createScene(engine, source, movement, !playing, project.assets, files, dispatch);
+    const next = createScene(engine, source, movement, !playing, project.assets, files, dispatch, (trigger, actor) => {
+      scripts.get(trigger)?.event('onTriggerEnter', payload(trigger, actor));
+      scripts.get(actor)?.event('onTriggerEnter', payload(actor, trigger));
+    });
     clearKeys();
     accumulator = 0;
     nextSceneId = undefined;
     projectData = project;
     assetFiles = files;
+    closeScripts();
     current?.dispose();
     ui?.dispose();
     ui = undefined;
@@ -85,7 +122,22 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     running = playing;
     current = next;
     if (playing) {
-      ui = createGameUi(overlay, source, project.assets, files, dispatch);
+      ui = createGameUi(overlay, source, project.assets, files, dispatch, action => {
+        for (const [id, script] of scripts) script.event('onAction', payload(id, action));
+      });
+      diagnostics.replaceChildren();
+      document.getElementById('diagnostics')!.hidden = true;
+      for (const node of source.nodes) {
+        const definition = node.components.find(component => component.type === 'script');
+        if (!definition) continue;
+        if (scripts.size >= 16) { report('1シーンで実行できるスクリプトは16個です。'); break; }
+        try {
+          const script = createScriptHost(definition.source, definition.properties,
+            command => applyScript(node.id, command), message => report(`${node.name}: ${message}`));
+          scripts.set(node.id, script);
+          script.event('onStart', payload(node.id));
+        } catch (error) { report(`${node.name}: ${String(error)}`); }
+      }
       ui.mount(score);
     }
     return next;
@@ -97,6 +149,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       accumulator = Math.min(accumulator + engine.getDeltaTime() / 1000, 4 / 60);
       for (let count = 0; accumulator >= 1 / 60 && count < 4; count++) {
         current.update(1 / 60);
+        for (const [id, script] of scripts) script.event('onUpdate', payload(id, 1 / 60));
         accumulator -= 1 / 60;
         if (nextSceneId) break;
       }
@@ -123,6 +176,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       canvas.removeEventListener('blur', clearKeys);
       window.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      closeScripts();
       ui?.dispose();
       current?.dispose();
       engine.dispose();

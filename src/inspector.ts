@@ -11,6 +11,7 @@ export function componentTemplate(kind: Component['type']): Component {
     case 'collider': return { type: kind, mode: 'static', size: [1, 1, 1] };
     case 'audio': return { type: kind, assetId: '', loop: false, volume: 0.8 };
     case 'ui': return { type: kind, kind: 'text', text: 'Score: {score}', left: 3, top: 3 };
+    case 'script': return { type: kind, source: 'function onStart() { api.log("開始"); }', properties: {} };
     case 'keyboardMovement': return { type: kind, speed: 4 };
   }
 }
@@ -28,12 +29,15 @@ export function renderComponents(
   const input = document.createElement('textarea');
   input.rows = 9;
   input.setAttribute('aria-label', 'コンポーネントJSON');
-  input.value = JSON.stringify(node.components, null, 2);
+  const script = node.components.find(component => component.type === 'script');
+  input.value = JSON.stringify(node.components.filter(component => component.type !== 'script'), null, 2);
   const save = document.createElement('button');
   save.textContent = '設定を適用';
   const submit = (activate = false) => {
     try {
-      apply(JSON.parse(input.value), activate);
+      const components: unknown = JSON.parse(input.value);
+      if (!Array.isArray(components)) throw new Error();
+      apply(script ? [...components, script] : components, activate);
       input.setCustomValidity('');
     } catch {
       input.setCustomValidity('JSONの構文を確認してください。');
@@ -77,5 +81,41 @@ export function renderComponents(
     form.append(list);
   }
   details.append(form);
-  panel.replaceChildren(details);
+  const scriptDetails = document.createElement('details');
+  scriptDetails.open = panel.querySelectorAll('details')[1]?.open ?? false;
+  const scriptSummary = document.createElement('summary');
+  scriptSummary.textContent = 'JavaScript';
+  const code = document.createElement('textarea');
+  code.rows = 12;
+  code.spellcheck = false;
+  code.setAttribute('aria-label', 'ゲームスクリプト');
+  code.value = script?.source ?? 'function onStart() { api.log("開始"); }';
+  const props = document.createElement('textarea');
+  props.rows = 4;
+  props.setAttribute('aria-label', '公開プロパティJSON');
+  props.value = JSON.stringify(script?.properties ?? {}, null, 2);
+  props.oninput = () => props.setCustomValidity('');
+  const scriptForm = document.createElement('form');
+  const applyScript = document.createElement('button');
+  applyScript.textContent = 'スクリプトを適用';
+  scriptForm.onsubmit = event => {
+    event.preventDefault();
+    try {
+      apply([...node.components.filter(component => component.type !== 'script'),
+        { type: 'script', source: code.value, properties: JSON.parse(props.value) }]);
+    } catch {
+      props.setCustomValidity('公開プロパティのJSONを確認してください。');
+      props.reportValidity();
+    }
+  };
+  scriptForm.append(code, props, applyScript);
+  if (script) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'スクリプトを削除';
+    remove.onclick = () => apply(node.components.filter(component => component.type !== 'script'));
+    scriptForm.append(remove);
+  }
+  scriptDetails.append(scriptSummary, scriptForm);
+  panel.replaceChildren(details, scriptDetails);
 }

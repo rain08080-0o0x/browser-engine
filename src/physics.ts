@@ -3,7 +3,8 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { GameAction, SceneData } from './project';
 
 export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>, input: () => Vector3,
-  dispatch: (actions: readonly GameAction[]) => void) {
+  dispatch: (actions: readonly GameAction[]) => void,
+  onTrigger: (trigger: string, actor: string) => void) {
   const bodies = data.nodes.flatMap(source => {
     const collider = source.components.find(component => component.type === 'collider');
     const movement = source.components.find(component => component.type === 'keyboardMovement');
@@ -62,6 +63,7 @@ export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>
         if (!actor.collider || actor === trigger || !overlap(actor, trigger)) continue;
         current.add(actor);
         if (contacts.get(trigger)?.has(actor)) continue;
+        onTrigger(trigger.node.name, actor.node.name);
         dispatch(trigger.collider?.actions ?? []);
         if (trigger.collider?.once) {
           trigger.consumed = true;

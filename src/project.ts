@@ -37,6 +37,10 @@ const component = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ui'), kind: z.enum(['text', 'button', 'image']),
     text: z.string().max(200), assetId: id.optional(), left: z.number().min(0).max(100),
     top: z.number().min(0).max(100), actions: actions.optional() }).strict(),
+  z.object({ type: z.literal('script'), source: z.string().max(32_768),
+    properties: z.record(z.string().max(64), z.union([z.string().max(1024), z.number().finite(), z.boolean()]))
+      .refine(value => Object.keys(value).length <= 32),
+  }).strict(),
   z.object({ type: z.literal('keyboardMovement'), speed: z.number().positive().max(20) }).strict(),
 ]);
 const node = z.object({

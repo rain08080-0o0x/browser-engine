@@ -1,0 +1,67 @@
+import { getQuickJS } from 'quickjs-emscripten';
+
+let deadline = 0;
+const initialized = getQuickJS().then(quickJS => {
+  const runtime = quickJS.newRuntime();
+  runtime.setMemoryLimit(8 * 1024 * 1024);
+  runtime.setMaxStackSize(256 * 1024);
+  runtime.setInterruptHandler(() => Date.now() > deadline);
+  return runtime.newContext();
+});
+
+const bootstrap = `
+const __run = (() => {
+  const stringify = JSON.stringify;
+  let commands;
+  let state;
+  const push = command => { if (commands && commands.length < 32) commands.push(command); };
+  const api = Object.freeze({
+    move: (x, y, z) => push({ type: 'move', x, y, z }),
+    log: text => push({ type: 'log', text: String(text).slice(0, 512) }),
+    loadScene: id => push({ type: 'scene', id }),
+    playSound: id => push({ type: 'sound', id }),
+    setText: (id, text) => push({ type: 'text', id, text: String(text).slice(0, 200) }),
+    get position() { return state?.position?.slice(); },
+    isPressed: key => state?.keys?.includes(key) ?? false,
+  });
+  Object.defineProperty(globalThis, 'api', { value: api });
+  return (name, payload) => {
+    commands = [];
+    state = payload;
+    try {
+      const callback = name === 'onStart' ? (typeof onStart === 'function' ? onStart : undefined)
+        : name === 'onUpdate' ? (typeof onUpdate === 'function' ? onUpdate : undefined)
+        : name === 'onTriggerEnter' ? (typeof onTriggerEnter === 'function' ? onTriggerEnter : undefined)
+        : name === 'onAction' ? (typeof onAction === 'function' ? onAction : undefined)
+        : (typeof onDestroy === 'function' ? onDestroy : undefined);
+      callback?.(payload.argument);
+      return stringify(commands);
+    } finally { commands = undefined; state = undefined; }
+  };
+})();
+`;
+
+function evaluate(context: Awaited<typeof initialized>, code: string, filename: string) {
+  deadline = Date.now() + 80;
+  const handle = context.unwrapResult(context.evalCode(code, filename));
+  try { return context.getString(handle); } finally { handle.dispose(); }
+}
+
+self.onmessage = async ({ data }) => {
+  try {
+    const context = await initialized;
+    if (data.kind === 'init') {
+      const properties = JSON.stringify(JSON.stringify(data.properties));
+      evaluate(context, bootstrap + '\nconst properties = Object.freeze(JSON.parse(' + properties + '));', 'engine.js');
+      evaluate(context, data.source, 'script.js');
+      self.postMessage({ commands: [] });
+    } else {
+      const payload = JSON.stringify(JSON.stringify(data.payload));
+      const output = evaluate(context, `__run(${JSON.stringify(data.name)}, JSON.parse(${payload}))`, data.name);
+      if (output.length > 24_576) throw new Error('コマンド上限を超えました。');
+      self.postMessage({ commands: JSON.parse(output) });
+    }
+  } catch (error) {
+    self.postMessage({ error: error instanceof Error ? error.message : String(error) });
+  }
+};

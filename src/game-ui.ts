@@ -2,10 +2,11 @@ import type { Asset, AssetFiles, GameAction, SceneData } from './project';
 
 export function createGameUi(
   overlay: HTMLElement, data: SceneData, assets: Asset[], files: AssetFiles,
-  dispatch: (actions: readonly GameAction[]) => void,
+  dispatch: (actions: readonly GameAction[]) => void, onAction: (id: string) => void,
 ) {
   const urls = new Map<string, string>();
   const sounds = new Set<HTMLAudioElement>();
+  const widgets = new Map<string, HTMLElement>();
   const labels = new Map<HTMLElement, string>();
   const fragment = document.createDocumentFragment();
   function assetUrl(id: string) {
@@ -32,6 +33,7 @@ export function createGameUi(
     const component = node.components.find(entry => entry.type === 'ui');
     if (!component) continue;
     const widget = document.createElement(component.kind === 'text' ? 'div' : component.kind === 'button' ? 'button' : 'img');
+    widgets.set(node.id, widget);
     widget.className = 'game-widget';
     widget.style.left = component.left + '%';
     widget.style.top = component.top + '%';
@@ -41,7 +43,7 @@ export function createGameUi(
       if (url) widget.src = url;
     } else {
       labels.set(widget, component.text);
-      if (widget instanceof HTMLButtonElement) widget.onclick = () => dispatch(component.actions ?? []);
+      if (widget instanceof HTMLButtonElement) widget.onclick = () => { onAction(node.id); dispatch(component.actions ?? []); };
     }
     fragment.append(widget);
   }
@@ -59,6 +61,13 @@ export function createGameUi(
     },
     renderScore(score: number) {
       for (const [element, label] of labels) element.textContent = label.replaceAll('{score}', String(score));
+    },
+    setText(id: string, text: string) {
+      const widget = widgets.get(id);
+      if (widget && labels.has(widget)) {
+        labels.set(widget, text);
+        widget.textContent = text;
+      }
     },
     play,
     setPaused(paused: boolean) {

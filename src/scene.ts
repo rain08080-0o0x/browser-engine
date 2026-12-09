@@ -30,6 +30,7 @@ export function applyTransform(node: TransformNode, transform: Transform) {
 
 export function createScene(
   engine: Engine, data: SceneData, movement: () => Vector3, editing: boolean, assets: Asset[], files: AssetFiles, dispatch: (actions: readonly GameAction[]) => void,
+  onTrigger: (trigger: string, actor: string) => void,
 ) {
   const scene = new Scene(engine);
   scene.clearColor = new Color4(0.09, 0.13, 0.20, 1);
@@ -121,6 +122,7 @@ export function createScene(
           case 'material':
           case 'keyboardMovement':
           case 'collider':
+          case 'script':
           case 'audio':
           case 'ui':
             break;
@@ -136,7 +138,7 @@ export function createScene(
       }
     }
     scene.activeCamera = cameras.get(data.activeCameraId)!;
-    const step = editing ? () => {} : createPhysics(data, nodes, movement, dispatch);
+    const step = editing ? () => {} : createPhysics(data, nodes, movement, dispatch, onTrigger);
     return {
       scene, nodes, ready: Promise.all(pending),
       update: step,
