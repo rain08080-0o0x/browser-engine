@@ -11,6 +11,7 @@ if ((!editorMode && target !== '--player') || !executable) {
 const port = editorMode ? Number(executable) : 9338;
 const child = editorMode ? undefined : spawn(resolve(executable), [
   `--remote-debugging-port=${port}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+  '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--enable-logging=stderr',
   '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
 ], { stdio: 'inherit' });
 
@@ -80,6 +81,10 @@ try {
     finally { await cdp('Input.dispatchKeyEvent', { type: 'keyUp', code, key: character }); }
   }
   await cdp('Network.enable');
+  if (!editorMode) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 700, height: 480, deviceScaleFactor: 1, mobile: false });
+  }
+  console.log(editorMode ? 'Editor connected' : 'Extracted Windows player connected');
   if (editorMode) {
     await click('#sample');
     await until(async () => (await status()) === '島のビーコン', 'Sample opened');
@@ -95,8 +100,10 @@ try {
       return result;
     };
   })()`);
+  console.log('Title visible');
   await click('#game-ui button');
-  await until(async () => (await hud()).includes('結晶 0 / 3'), 'Level started');
+  await until(async () => (await hud()).includes('結晶 0 / 3'), 'Level started', 20_000);
+  console.log('Level visible');
   await until(() => browser("document.querySelector('#script-log')?.textContent.includes('探索開始')"), 'Game script ran');
   await key('KeyW', async () => {
     await until(async () => (await hud()).includes('結晶 1 / 3'), 'First crystal');
