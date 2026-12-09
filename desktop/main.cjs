@@ -25,7 +25,9 @@ app.whenReady().then(async () => {
   });
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  await window.loadURL('game://local/index.html?mode=player');
+  const params = new URLSearchParams({ mode: 'player' });
+  if (app.commandLine.hasSwitch('browser-engine-diagnostics')) params.set('diagnostics', '1');
+  await window.loadURL('game://local/index.html?' + params);
 }).catch(error => {
   require('electron').dialog.showErrorBox('Browser Engine', String(error));
   app.quit();

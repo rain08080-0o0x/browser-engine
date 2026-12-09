@@ -12,7 +12,7 @@ const port = editorMode ? Number(executable) : 9338;
 const child = editorMode ? undefined : spawn(resolve(executable), [
   `--remote-debugging-port=${port}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--enable-logging=stderr',
-  '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
+  '--browser-engine-diagnostics', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
 ], { stdio: 'inherit' });
 
 let socket;
@@ -82,7 +82,7 @@ try {
   }
   await cdp('Network.enable');
   if (!editorMode) {
-    await cdp('Emulation.setDeviceMetricsOverride', { width: 700, height: 480, deviceScaleFactor: 1, mobile: false });
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
   }
   console.log(editorMode ? 'Editor connected' : 'Extracted Windows player connected');
   if (editorMode) {
@@ -105,15 +105,22 @@ try {
   await until(async () => (await hud()).includes('結晶 0 / 3'), 'Level started', 20_000);
   console.log('Level visible');
   await until(() => browser("document.querySelector('#script-log')?.textContent.includes('探索開始')"), 'Game script ran');
-  await key('KeyW', async () => {
-    await until(async () => (await hud()).includes('結晶 1 / 3'), 'First crystal');
-    await delay(1300);
-  });
+  const position = () => browser(`(() => {
+    let coordinates;
+    document.querySelector('#viewport').dispatchEvent(new CustomEvent('browser-engine:position', {
+      detail: value => { coordinates = value; }
+    }));
+    return coordinates ?? null;
+  })()`);
+  await until(async () => Boolean(await position()), 'Player diagnostics enabled');
+  await key('KeyW', () => until(async () => (await position())?.[2] >= -0.75, 'Wall reached', 20_000));
+  await key('KeyW', () => delay(300));
+  assert((await position())[2] < -0.54, 'The player crossed the wall.');
   assert.match(await hud(), /結晶 1 \/ 3/);
-  await key('KeyD', () => delay(760));
-  await key('KeyW', () => until(async () => (await hud()).includes('結晶 3 / 3'), 'Other two crystals', 3000));
-  await key('KeyA', () => delay(760));
-  await key('KeyW', () => until(async () => (await hud()).includes('クリア！'), 'Gate clear', 3000));
+  await key('KeyD', () => until(async () => (await position())?.[0] >= 2.7, 'Move right', 20_000));
+  await key('KeyW', () => until(async () => (await hud()).includes('結晶 3 / 3'), 'Other two crystals', 30_000));
+  await key('KeyA', () => until(async () => (await position())?.[0] <= 0.15, 'Align with gate', 20_000));
+  await key('KeyW', () => until(async () => (await hud()).includes('クリア！'), 'Gate clear', 30_000));
   assert((await browser('window.__audioStarted')) > 0, 'No collection audio playback was started.');
   await click('#game-ui button');
   await until(async () => (await hud()).includes('結晶 0 / 3'), 'Restart reset the score');

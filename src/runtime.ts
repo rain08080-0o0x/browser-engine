@@ -14,6 +14,15 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   let audioStarted = false;
   let accumulator = 0;
   let running = false;
+  const diagnosticsEnabled = new URLSearchParams(location.search).get('diagnostics') === '1';
+  let controlledNodeId: string | undefined;
+  if (diagnosticsEnabled) {
+    canvas.addEventListener('browser-engine:position', event => {
+      const reply = (event as CustomEvent<(position: number[] | undefined) => void>).detail;
+      if (typeof reply !== 'function') return;
+      reply(controlledNodeId ? current?.nodes.get(controlledNodeId)?.position.asArray() : undefined);
+    });
+  }
   let score = 0;
   let nextSceneId: string | undefined;
   let projectData: Project | undefined;
@@ -120,6 +129,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     score = 0;
     audioStarted = false;
     running = playing;
+    controlledNodeId = playing ? source.nodes.find(node =>
+      node.components.some(component => component.type === 'keyboardMovement'))?.id : undefined;
     current = next;
     if (playing) {
       ui = createGameUi(overlay, source, project.assets, files, dispatch, action => {
