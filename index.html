@@ -6,20 +6,25 @@
     <title>Browser Engine</title>
   </head>
   <body>
-    <header><h1>Browser Engine</h1><p id="status" role="status"></p></header>
-    <main>
-      <canvas id="viewport" tabindex="0" aria-label="3D ビュー"></canvas>
-      <aside id="controls" hidden>
-        <h2>箱の配置</h2>
-        <form id="coordinates">
-          <label>X <input name="x" type="number" required step="any" min="-100" max="100"></label>
-          <label>Y <input name="y" type="number" required step="any" min="-100" max="100"></label>
-          <label>Z <input name="z" type="number" required step="any" min="-100" max="100"></label>
-          <button>座標を適用</button>
-        </form>
+    <header>
+      <h1>Browser Engine</h1>
+      <nav id="actions" hidden aria-label="プロジェクト操作">
         <button id="play">再生</button>
         <button id="save">JSONを保存</button>
         <label class="file">JSONを読み込む<input id="open" type="file" accept=".json,application/json"></label>
+      </nav>
+      <p id="status" role="status"></p>
+    </header>
+    <main>
+      <aside id="hierarchy" hidden>
+        <h2>階層</h2>
+        <div id="nodes"></div>
+      </aside>
+      <canvas id="viewport" tabindex="0" aria-label="3D ビュー"></canvas>
+      <aside id="inspector" hidden>
+        <h2>インスペクター</h2>
+        <form id="transform"></form>
+        <p id="components"></p>
       </aside>
     </main>
     <script type="module" src="/src/main.ts"></script>

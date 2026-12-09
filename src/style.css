@@ -14,3 +14,15 @@ button, input { font: inherit; border: 1px solid #526681; border-radius: 5px; pa
 button:enabled { cursor: pointer; }
 button:disabled, input:disabled { opacity: .55; }
 :focus-visible { outline: 2px solid #ffb76f; outline-offset: -2px; }
+[hidden] { display: none !important; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+nav button, nav label { margin: 0; }
+.file input { width: auto; max-width: 13rem; margin: 0 0 0 6px; }
+#hierarchy { width: min(200px, 24vw); }
+#hierarchy ul { list-style: none; margin: 0; padding-left: 12px; }
+#nodes > ul { padding: 0; }
+#hierarchy button { width: 100%; text-align: left; margin: 4px 0; overflow-wrap: anywhere; }
+button[aria-pressed="true"] { border-color: #ffb76f; background: #3c465a; }
+fieldset { border: 1px solid #526681; border-radius: 5px; margin: 0 0 10px; min-width: 0; }
+fieldset label { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+fieldset input { min-width: 0; }
