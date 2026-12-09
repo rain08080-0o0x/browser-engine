@@ -45,12 +45,16 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   let selected = startScene(project).nodes.find(node => node.components.some(c => c.type === 'keyboardMovement'))?.id
     ?? startScene(project).activeCameraId;
   let playing = false;
+  let editingSceneId = startScene(project).id;
+  const editingScene = (target: Project = project) =>
+    target.scenes.find(scene => scene.id === editingSceneId) ?? startScene(target);
+  const sceneSelect = element<HTMLSelectElement>('scene-select');
   const form = element<HTMLFormElement>('transform');
   const play = element<HTMLButtonElement>('play');
   const open = element<HTMLInputElement>('open');
   const status = element('status');
-  const history = createHistory<{ project: Project; selected: string }>();
-  const snapshot = () => ({ project, selected });
+  const history = createHistory<{ project: Project; selected: string; sceneId: string }>();
+  const snapshot = () => ({ project, selected, sceneId: editingSceneId });
   const view = createEditorView(canvas, select, (id, transform) => {
     commitTransform(id, transform);
   });
@@ -64,7 +68,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     redo.disabled = playing || !history.canRedo;
   };
   let loaded: ReturnType<typeof runtime.load>;
-  const nodes = () => startScene(project).nodes;
+  const nodes = () => editingScene().nodes;
 
   function select(id: string) {
     if (view.dragging || busy) return;
@@ -96,13 +100,14 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
     hierarchy.replaceChildren(branch(null));
     const node = nodes().find(candidate => candidate.id === selected)!;
-    const descendants = new Set(subtree(startScene(project), node.id).map(item => item.id));
+    const descendants = new Set(subtree(editingScene(), node.id).map(item => item.id));
     parent.replaceChildren(new Option('ルート', ''));
     for (const candidate of nodes()) {
       if (!descendants.has(candidate.id)) parent.add(new Option(candidate.name, candidate.id));
     }
     parent.value = node.parentId ?? '';
-    deleteButton.disabled = descendants.has(startScene(project).activeCameraId);
+    element('scene-id').textContent = editingSceneId;
+    deleteButton.disabled = descendants.has(editingScene().activeCameraId);
     deleteButton.title = deleteButton.disabled ? '有効なカメラは削除できません。' : '';
     form.replaceChildren();
     for (const [key, title] of fields) {
@@ -128,11 +133,11 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     const apply = document.createElement('button');
     apply.textContent = '変形を適用';
     form.append(apply);
-    renderComponents(element('components'), node, project.assets, startScene(project).activeCameraId,
+    renderComponents(element('components'), node, project.assets, editingScene().activeCameraId,
       (components, activate) => {
         if (busy || view.dragging) return;
         edit(draft => {
-          const scene = startScene(draft);
+          const scene = editingScene(draft);
           scene.nodes.find(item => item.id === node.id)!.components = components as typeof node.components;
           if (activate) scene.activeCameraId = node.id;
           return node.id;
@@ -144,7 +149,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
 
   function load(next: Project, nextPlaying: boolean) {
     view.detach();
-    loaded = runtime.load(next, nextPlaying, files);
+    loaded = runtime.load(next, nextPlaying, files, nextPlaying ? next.startSceneId : editingScene(next).id);
     const scene = loaded;
     void scene.ready.then(() => {
       if (loaded === scene && !playing) view.highlight(selected);
@@ -152,9 +157,14 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       if (loaded === scene) status.textContent = `モデルの読み込みに失敗しました — ${String(error)}`;
     });
     project = next;
+    editingSceneId = editingScene().id;
+    sceneSelect.replaceChildren(...project.scenes.map(scene =>
+      new Option(scene.name + (scene.id === project.startSceneId ? '（開始）' : ''), scene.id)));
+    sceneSelect.value = editingSceneId;
+    element<HTMLButtonElement>('scene-start').disabled = editingSceneId === project.startSceneId;
     playing = nextPlaying;
     refreshHistory();
-    if (!nodes().some(node => node.id === selected)) selected = startScene(project).activeCameraId;
+    if (!nodes().some(node => node.id === selected)) selected = editingScene().activeCameraId;
     play.textContent = playing ? '停止' : '再生';
     open.disabled = playing;
     element('hierarchy').hidden = playing;
@@ -198,7 +208,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
 
   function commitTransform(id: string, transform: Transform) {
     edit(next => {
-      startScene(next).nodes.find(node => node.id === id)!.transform = transform;
+      editingScene(next).nodes.find(node => node.id === id)!.transform = transform;
       return id;
     }, false);
   }
@@ -206,30 +216,57 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   function restore(entry: ReturnType<typeof snapshot> | undefined) {
     if (!entry) return;
     selected = entry.selected;
+    editingSceneId = entry.sceneId;
     load(entry.project, false);
     scheduleSave();
   }
 
   undo.onclick = () => { if (!view.dragging && !busy) restore(history.undo(snapshot())); };
   redo.onclick = () => { if (!view.dragging && !busy) restore(history.redo(snapshot())); };
+  sceneSelect.onchange = () => {
+    if (busy || view.dragging) { sceneSelect.value = editingSceneId; return; }
+    editingSceneId = sceneSelect.value;
+    load(project, false);
+  };
+  element('scene-start').onclick = () => {
+    if (busy || view.dragging) return;
+    edit(draft => { draft.startSceneId = editingSceneId; return selected; });
+  };
+  element('scene-add').onclick = () => {
+    if (busy || view.dragging) return;
+    const name = window.prompt('シーン名')?.trim();
+    if (!name) return;
+    const sceneId = crypto.randomUUID();
+    edit(draft => {
+      const scene = { id: sceneId, name, activeCameraId: '', nodes: [] };
+      scene.activeCameraId = addNode(scene, 'camera');
+      addNode(scene, 'light');
+      draft.scenes.push(scene);
+      return selected;
+    });
+    if (project.scenes.some(scene => scene.id === sceneId)) {
+      editingSceneId = sceneId;
+      load(project, false);
+    }
+  };
   parent.onchange = () => {
     if (view.dragging || busy) return;
     edit(next => {
-      startScene(next).nodes.find(node => node.id === selected)!.parentId = parent.value || null;
+      editingScene(next).nodes.find(node => node.id === selected)!.parentId = parent.value || null;
       return selected;
     });
   };
   element('add').onclick = () => {
-    if (!view.dragging && !busy) edit(next => addNode(startScene(next),
+    if (!view.dragging && !busy) edit(next => addNode(editingScene(next),
       element<HTMLSelectElement>('add-kind').value as Parameters<typeof addNode>[1]));
   };
   element('duplicate').onclick = () => {
-    if (!view.dragging && !busy) edit(next => duplicateSubtree(startScene(next), selected));
+    if (!view.dragging && !busy) edit(next => duplicateSubtree(editingScene(next), selected));
   };
   deleteButton.onclick = () => {
     if (view.dragging || busy) return;
     edit(next => {
-      const scene = startScene(next);
+      const scene = editingScene(next);
       const removed = new Set(subtree(scene, selected).map(node => node.id));
       const parentId = scene.nodes.find(node => node.id === selected)!.parentId;
       scene.nodes = scene.nodes.filter(node => !removed.has(node.id));
@@ -298,7 +335,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
         place.onclick = () => {
           if (busy || view.dragging) return;
           edit(draft => {
-            const scene = startScene(draft);
+            const scene = editingScene(draft);
             const id = addNode(scene, 'empty');
             const node = scene.nodes.find(item => item.id === id)!;
             node.name = asset.name;
@@ -311,7 +348,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       const remove = document.createElement('button');
       remove.textContent = '素材を削除';
       remove.disabled = project.scenes.some(scene => scene.nodes.some(node =>
-        node.components.some(component => ('assetId' in component && component.assetId === asset.id) || ('textureId' in component && component.textureId === asset.id))));
+        node.components.some(component => ('assetId' in component && component.assetId === asset.id) || ('textureId' in component && component.textureId === asset.id) || ('actions' in component && component.actions?.some(action => action.type === 'sound' && action.assetId === asset.id)))));
       remove.onclick = () => {
         if (busy || view.dragging) return;
         edit(draft => {

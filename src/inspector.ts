@@ -8,6 +8,9 @@ export function componentTemplate(kind: Component['type']): Component {
     case 'camera': return { type: kind, fov: 60, near: 0.1, far: 200 };
     case 'light': return { type: kind, kind: 'directional', color: '#ffffff', intensity: 1, shadows: true };
     case 'material': return { type: kind, color: '#ffaa54', roughness: 0.8, metallic: 0, castShadows: true, receiveShadows: true };
+    case 'collider': return { type: kind, mode: 'static', size: [1, 1, 1] };
+    case 'audio': return { type: kind, assetId: '', loop: false, volume: 0.8 };
+    case 'ui': return { type: kind, kind: 'text', text: 'Score: {score}', left: 3, top: 3 };
     case 'keyboardMovement': return { type: kind, speed: 4 };
   }
 }
@@ -42,7 +45,7 @@ export function renderComponents(
   form.append(input, save);
   const select = document.createElement('select');
   select.setAttribute('aria-label', '追加するコンポーネント');
-  for (const kind of ['mesh', 'camera', 'light', 'material', 'keyboardMovement'] as const) {
+  for (const kind of ['mesh', 'camera', 'light', 'material', 'keyboardMovement', 'collider', 'audio', 'ui'] as const) {
     if (!node.components.some(c => c.type === kind)) select.add(new Option(kind, kind));
   }
   const add = document.createElement('button');

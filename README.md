@@ -18,16 +18,16 @@ npm ci
 npm run dev
 ```
 
-画面に表示されたURLを開き、X/Y/Zを変更して「座標を適用」します。「再生」中はWASDまたは矢印キーで移動し、「停止」で編集時の座標に戻ります。「JSONを保存」で編集結果を取得でき、「JSONを読み込む」で復元できます。
+画面に表示されたURLを開き、X/Y/Zを変更して「座標を適用」します。「再生」中はWASDまたは矢印キーで移動し、「停止」で編集時の座標に戻ります。「プロジェクトを保存」でZIPを取得し、「プロジェクトを読み込む」で復元できます。旧版のJSONも読み込めます。
 
 Windows x64用プレイヤーを作成します。Linuxで実行する場合は `zip` が必要です。初回の梱包ではElectronのダウンロードにネット接続を使います。
 
 ```sh
 npm run package:win
-npm run package:win -- path/to/game.json
+npm run package:win -- path/to/game.zip
 ```
 
-第2の例では編集画面から保存したJSONを指定します。出力は `out/BrowserEngineDemo-win-x64.zip` です。別のWindows 11 x64 PCでZIPをすべて展開し、ネットを切って `BrowserEngineDemo.exe` を起動します。編集時と同じ初期位置、キーによる移動、再起動時の初期化を確認します。GitHub Actionsの「Prototype build」でも同じZIPを生成できます。
+第2の例では編集画面から保存したZIPを指定します。出力は `out/BrowserEngineDemo-win-x64.zip` です。別のWindows 11 x64 PCでZIPをすべて展開し、ネットを切って `BrowserEngineDemo.exe` を起動します。編集時と同じ初期位置、キーによる移動、再起動時の初期化を確認します。GitHub Actionsの「Prototype build」でも同じZIPを生成できます。
 
 編集画面とWindows版は同じBabylon.jsランタイムとバージョン付きシーンデータを使います。今回の形式は試作用であり、GLB・音声・物理・作者スクリプトは縦通し試作の検証残件です。Windows実機での起動をもってA01の合格とします。
 
@@ -36,3 +36,23 @@ npm run package:win -- path/to/game.json
 階層または3Dビューからオブジェクトを選択します。右ドラッグで編集カメラを回転し、ホイールで拡大・縮小します。インスペクターの数値欄または移動・回転・拡縮ギズモで変形できます。W / E / Rでギズモを切り替え、Escでドラッグ中の変更を破棄します。
 
 階層から、オブジェクトを追加・複製・削除できます。複製と削除は子孫も含みます。インスペクターで親を変えるとローカル座標が保たれます。有効なゲームカメラを含む枝は削除できません。Ctrl+Zで元に戻し、Ctrl+Shift+ZまたはCtrl+Yでやり直します。
+
+## タスク6〜8 — 素材、描画、ゲーム機能
+
+- **素材**でGLB、PNG／JPEG、WAV／OGGを取り込みます。GLBは「配置」でシーンに追加できます。プロジェクトはブラウザに自動保存されます。別の端末へ移すときは素材付きZIPを使います。
+- **インスペクター → コンポーネント設定**で設定例を追加し、JSONを編集して適用します。カメラの視野角、指向性ライトの影、マテリアルの色・テクスチャ、GLBのクリップを設定できます。素材IDは同じ欄の一覧に表示されます。
+- **シーン追加**でタイトルや本編を分けられます。「開始に指定」したシーンから再生します。UIボタンやトリガーのアクションで別のシーンへ切り替えられます。
+
+箱型の当たり判定は60Hzで更新し、ルートノードに設定します。衝突箱はワールド軸に沿った明示サイズを使います。例えば移動する箱に、以下のコンポーネントを設定します。
+
+```json
+[
+  {"type":"mesh","primitive":"box"},
+  {"type":"keyboardMovement","speed":4},
+  {"type":"collider","mode":"dynamic","size":[1,1,1]}
+]
+```
+
+床や壁には `static`、アイテムには `trigger` を指定します。トリガーの `once: true` は最初の接触でオブジェクトを消します。アクションは `{"type":"score","amount":1}`、`{"type":"sound","assetId":"素材ID"}`、`{"type":"scene","sceneId":"シーンID","minimumScore":3}` が使えます。UIテキストの `{score}` は現在のシーンのスコアに置き換わります。動的箱は重力と接触を扱います。回転する剛体、反発、球形コライダーはこの実装の範囲外です。
+
+ブラウザ版は [GitHub Pages](https://rain08080-0o0x.github.io/browser-engine/) から開けます。

@@ -16,12 +16,30 @@ export async function restoreWorkspace(): Promise<Entry | undefined> {
   const db = await openDatabase();
   try {
     return await new Promise((resolve, reject) => {
-      const request = db.transaction('workspaces').objectStore('workspaces').get(key);
+      const store = db.transaction('workspaces').objectStore('workspaces');
+      const request = store.get(key);
+      function decode(value: unknown): Entry | undefined {
+        const entry = value as Entry | undefined;
+        if (!entry) return undefined;
+        const project = parseProject(entry.project);
+        if (project.assets.some(asset => entry.files?.[asset.sha256]?.length !== asset.size)) {
+          throw new Error('保存済みの素材が不足しています。');
+        }
+        return { project, files: entry.files };
+      }
       request.onsuccess = () => {
-        try {
-          const entry = request.result as Entry | undefined;
-          resolve(entry && { project: parseProject(entry.project), files: entry.files });
-        } catch (error) { reject(error); }
+        try { resolve(decode(request.result)); }
+        catch (error) {
+          const previous = store.get('previous');
+          previous.onsuccess = () => {
+            try {
+              const fallback = decode(previous.result);
+              if (fallback) resolve(fallback);
+              else reject(error);
+            } catch (fallbackError) { reject(fallbackError); }
+          };
+          previous.onerror = () => reject(previous.error);
+        }
       };
       request.onerror = () => reject(request.error);
     });

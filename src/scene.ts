@@ -1,3 +1,5 @@
+import { createPhysics } from './physics';
+import type { GameAction } from './project';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
@@ -6,6 +8,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0';
+import '@babylonjs/loaders/glTF/glTFFileLoader';
 import type { Asset, AssetFiles } from './project';
 import type { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
@@ -26,7 +29,7 @@ export function applyTransform(node: TransformNode, transform: Transform) {
 }
 
 export function createScene(
-  engine: Engine, data: SceneData, movement: () => Vector3, editing: boolean, assets: Asset[], files: AssetFiles,
+  engine: Engine, data: SceneData, movement: () => Vector3, editing: boolean, assets: Asset[], files: AssetFiles, dispatch: (actions: readonly GameAction[]) => void,
 ) {
   const scene = new Scene(engine);
   scene.clearColor = new Color4(0.09, 0.13, 0.20, 1);
@@ -37,7 +40,6 @@ export function createScene(
   let shadow: ShadowGenerator | undefined;
   const pending: Promise<unknown>[] = [];
   let disposed = false;
-  const updates: Array<(seconds: number) => void> = [];
   try {
     for (const source of data.nodes) {
       const node = new TransformNode(source.id, scene);
@@ -116,11 +118,11 @@ export function createScene(
             mesh.material = customMaterial ?? makeMaterial();
             break;
           }
-          case 'material': break;
+          case 'material':
           case 'keyboardMovement':
-            if (!editing) updates.push(seconds => {
-              node.position.addInPlace(movement().scaleInPlace(seconds * component.speed));
-            });
+          case 'collider':
+          case 'audio':
+          case 'ui':
             break;
         }
       }
@@ -134,10 +136,11 @@ export function createScene(
       }
     }
     scene.activeCamera = cameras.get(data.activeCameraId)!;
+    const step = editing ? () => {} : createPhysics(data, nodes, movement, dispatch);
     return {
       scene, nodes, ready: Promise.all(pending),
-      update(seconds: number) { for (const step of updates) step(seconds); },
-      dispose() { disposed = true; updates.length = 0; scene.dispose(); nodes.clear(); for (const url of urls) URL.revokeObjectURL(url); },
+      update: step,
+      dispose() { disposed = true; scene.dispose(); nodes.clear(); for (const url of urls) URL.revokeObjectURL(url); },
     };
   } catch (error) {
     disposed = true;

@@ -20,6 +20,9 @@
     <main>
       <aside id="hierarchy" hidden>
         <h2>階層</h2>
+        <label>シーン<select id="scene-select"></select></label>
+        <div class="tools"><button id="scene-add">シーン追加</button><button id="scene-start">開始に指定</button></div>
+        <details><summary>シーンID</summary><code id="scene-id"></code></details>
         <div class="tools">
           <select id="add-kind" aria-label="追加する種類">
             <option value="box">箱</option><option value="empty">空オブジェクト</option>
@@ -31,7 +34,10 @@
         </div>
         <div id="nodes"></div>
       </aside>
-      <canvas id="viewport" tabindex="0" aria-label="3D ビュー"></canvas>
+      <div id="stage">
+        <canvas id="viewport" tabindex="0" aria-label="3D ビュー"></canvas>
+        <div id="game-ui" hidden></div>
+      </div>
       <aside id="inspector" hidden>
         <h2>インスペクター</h2>
         <label>親オブジェクト <select id="parent"></select></label>

@@ -11,6 +11,13 @@ const asset = z.object({
 
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const unit = z.number().min(0).max(1);
+const action = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('scene'), sceneId: id, minimumScore: z.number().int().nonnegative().optional() }).strict(),
+  z.object({ type: z.literal('score'), amount: z.number().int().min(1).max(1000) }).strict(),
+  z.object({ type: z.literal('sound'), assetId: id }).strict(),
+]);
+const actions = z.array(action).max(20);
+
 const component = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('mesh'), primitive: z.enum(['box', 'ground', 'model']), assetId: id.optional(),
@@ -23,6 +30,13 @@ const component = z.discriminatedUnion('type', [
   z.object({ type: z.literal('material'), color: color.optional(), textureId: id.optional(),
     roughness: unit.optional(), metallic: unit.optional(),
     castShadows: z.boolean().optional(), receiveShadows: z.boolean().optional() }).strict(),
+  z.object({ type: z.literal('collider'), mode: z.enum(['static', 'dynamic', 'trigger']),
+    size: vec3.refine(values => values.every(value => value > 0)),
+    once: z.boolean().optional(), actions: actions.optional() }).strict(),
+  z.object({ type: z.literal('audio'), assetId: id, loop: z.boolean(), volume: unit }).strict(),
+  z.object({ type: z.literal('ui'), kind: z.enum(['text', 'button', 'image']),
+    text: z.string().max(200), assetId: id.optional(), left: z.number().min(0).max(100),
+    top: z.number().min(0).max(100), actions: actions.optional() }).strict(),
   z.object({ type: z.literal('keyboardMovement'), speed: z.number().positive().max(20) }).strict(),
 ]);
 const node = z.object({
@@ -66,7 +80,25 @@ const schema = z.object({
     }
     scene.nodes.forEach((node, nodeIndex) => {
       for (const component of node.components) {
-        if (component.type === 'camera' && (component.near ?? 0.1) >= (component.far ?? 200)) {
+        if (component.type === 'collider' && node.parentId !== null) {
+          invalid('当たり判定のあるオブジェクトはルートに配置してください。', [...path, nodeIndex, 'parentId']);
+        }
+        if (component.type === 'audio' && assets.get(component.assetId)?.kind !== 'audio') {
+          invalid('音声素材がありません。', [...path, nodeIndex, 'components']);
+        }
+        if (component.type === 'ui' && component.kind === 'image' &&
+          (!component.assetId || assets.get(component.assetId)?.kind !== 'image')) {
+          invalid('UIの画像素材がありません。', [...path, nodeIndex, 'components']);
+        }
+        if (component.type === 'collider' || component.type === 'ui') {
+          for (const action of component.actions ?? []) {
+            if ((action.type === 'scene' && !project.scenes.some(scene => scene.id === action.sceneId)) ||
+                (action.type === 'sound' && assets.get(action.assetId)?.kind !== 'audio')) {
+              invalid('アクションの参照がありません。', [...path, nodeIndex, 'components']);
+            }
+          }
+        }
+        if (component.type === 'camera'  && (component.near ?? 0.1) >= (component.far ?? 200)) {
           invalid('カメラの遠クリップは近クリップより大きくしてください。', [...path, nodeIndex, 'components']);
         }
         if (component.type === 'material' && component.textureId && assets.get(component.textureId)?.kind !== 'image') {
@@ -99,6 +131,7 @@ export type Project = z.infer<typeof schema>;
 export type Asset = Project['assets'][number];
 export type AssetFiles = Record<string, Uint8Array<ArrayBuffer>>;
 export type SceneData = Project['scenes'][number];
+export type GameAction = z.infer<typeof action>;
 export type SceneNode = SceneData['nodes'][number];
 export type Transform = SceneNode['transform'];
 export const parseProject = (value: unknown): Project => schema.parse(value);
