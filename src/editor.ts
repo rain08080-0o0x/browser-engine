@@ -170,6 +170,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     element('hierarchy').hidden = playing;
     element('inspector').hidden = playing;
     element('assets-panel').hidden = playing;
+    element<HTMLButtonElement>('sample').disabled = playing;
     status.textContent = playing ? 'WASD または矢印キーで移動' : project.name;
     if (playing) canvas.focus();
     else {
@@ -416,6 +417,32 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       cancelExport.hidden = true;
     }
   };
+  element('sample').onclick = async () => {
+    if (busy || playing || view.dragging) return;
+    busy = true;
+    const previous = snapshot();
+    const earlierFiles = files;
+    try {
+      const { loadIslandSample } = await import('./samples/island');
+      const sample = await loadIslandSample();
+      files = { ...files, ...sample.files };
+      editingSceneId = sample.project.startSceneId;
+      selected = startScene(sample.project).activeCameraId;
+      load(sample.project, false);
+      history.record(previous);
+      refreshHistory();
+      scheduleSave();
+    } catch (error) {
+      files = earlierFiles;
+      editingSceneId = previous.sceneId;
+      selected = previous.selected;
+      load(previous.project, false);
+      status.textContent = `サンプルを開けません — ${String(error)}`;
+    } finally {
+      busy = false;
+    }
+  };
+
   element('save').onclick = () => {
     try {
       const url = URL.createObjectURL(new Blob([archiveProject(project, files)], { type: 'application/zip' }));

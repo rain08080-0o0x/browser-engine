@@ -1,0 +1,1375 @@
+{
+  "schemaVersion": 1,
+  "id": "island-beacon",
+  "name": "島のビーコン",
+  "startSceneId": "title",
+  "assets": [
+    {
+      "id": "crystal-model",
+      "name": "crystal.glb",
+      "kind": "model",
+      "mime": "model/gltf-binary",
+      "size": 1428,
+      "sha256": "dc64eb848898438e9beaf13558b29a644309793ea607536e7ef80e6d5c308edf"
+    },
+    {
+      "id": "collect-sound",
+      "name": "collect.wav",
+      "kind": "audio",
+      "mime": "audio/wav",
+      "size": 8844,
+      "sha256": "821818f50ea1d84db777a426c927e0b22ada4a2546c98b875c5a09c3f3abccf4"
+    },
+    {
+      "id": "floor-texture",
+      "name": "floor.png",
+      "kind": "image",
+      "mime": "image/png",
+      "size": 123,
+      "sha256": "e2201f2853d0c349788e27fe2704ac4dde0b2a721a8238889983d2bad0e30fa2"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "title",
+      "name": "タイトル",
+      "activeCameraId": "island-camera",
+      "nodes": [
+        {
+          "id": "island-camera",
+          "name": "カメラ",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              11,
+              -11
+            ],
+            "rotation": [
+              50,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "camera",
+              "fov": 55,
+              "near": 0.1,
+              "far": 100
+            }
+          ]
+        },
+        {
+          "id": "sun",
+          "name": "太陽",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              10,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "light",
+              "kind": "directional",
+              "intensity": 2.2,
+              "shadows": true
+            }
+          ]
+        },
+        {
+          "id": "sky",
+          "name": "環境光",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "light",
+              "kind": "ambient",
+              "intensity": 0.85,
+              "color": "#c5e3ff"
+            }
+          ]
+        },
+        {
+          "id": "floor",
+          "name": "島の床",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              -0.5,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              12,
+              1,
+              14
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#acdccc",
+              "textureId": "floor-texture",
+              "roughness": 0.9,
+              "castShadows": false
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                12,
+                1,
+                14
+              ]
+            }
+          ]
+        },
+        {
+          "id": "title-beacon",
+          "name": "ビーコン",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0.9,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1.8,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#f4a348",
+              "roughness": 0.85
+            }
+          ]
+        },
+        {
+          "id": "title-name",
+          "name": "島のビーコン",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "ui",
+              "kind": "text",
+              "text": "島のビーコン",
+              "left": 7,
+              "top": 8
+            }
+          ]
+        },
+        {
+          "id": "title-help",
+          "name": "壁を回り込み、結晶を3個集めてゲートへ。",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "ui",
+              "kind": "text",
+              "text": "壁を回り込み、結晶を3個集めてゲートへ。",
+              "left": 7,
+              "top": 17
+            }
+          ]
+        },
+        {
+          "id": "start",
+          "name": "ゲーム開始",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "ui",
+              "kind": "button",
+              "text": "ゲーム開始",
+              "left": 7,
+              "top": 27,
+              "actions": [
+                {
+                  "type": "scene",
+                  "sceneId": "island"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "island",
+      "name": "本編",
+      "activeCameraId": "island-camera",
+      "nodes": [
+        {
+          "id": "island-camera",
+          "name": "カメラ",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              11,
+              -11
+            ],
+            "rotation": [
+              50,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "camera",
+              "fov": 55,
+              "near": 0.1,
+              "far": 100
+            }
+          ]
+        },
+        {
+          "id": "sun",
+          "name": "太陽",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              10,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "light",
+              "kind": "directional",
+              "intensity": 2.2,
+              "shadows": true
+            }
+          ]
+        },
+        {
+          "id": "sky",
+          "name": "環境光",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "light",
+              "kind": "ambient",
+              "intensity": 0.85,
+              "color": "#c5e3ff"
+            }
+          ]
+        },
+        {
+          "id": "floor",
+          "name": "島の床",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              -0.5,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              12,
+              1,
+              14
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#acdccc",
+              "textureId": "floor-texture",
+              "roughness": 0.9,
+              "castShadows": false
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                12,
+                1,
+                14
+              ]
+            }
+          ]
+        },
+        {
+          "id": "player",
+          "name": "プレイヤー",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0.4,
+              -4
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              0.72,
+              0.8,
+              0.72
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#ffad51"
+            },
+            {
+              "type": "keyboardMovement",
+              "speed": 4
+            },
+            {
+              "type": "collider",
+              "mode": "dynamic",
+              "size": [
+                0.72,
+                0.8,
+                0.72
+              ]
+            },
+            {
+              "type": "script",
+              "source": "function onStart() { api.log(properties.message); }",
+              "properties": {
+                "message": "探索開始"
+              }
+            }
+          ]
+        },
+        {
+          "id": "wall",
+          "name": "島の壁",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0.65,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              2.4,
+              1.3,
+              0.55
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#334e68",
+              "roughness": 0.85
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                2.4,
+                1.3,
+                0.55
+              ]
+            }
+          ]
+        },
+        {
+          "id": "west",
+          "name": "西の境界",
+          "parentId": null,
+          "transform": {
+            "position": [
+              -5.75,
+              0.3,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              0.5,
+              0.6,
+              14
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#28586a",
+              "roughness": 0.85
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                0.5,
+                0.6,
+                14
+              ]
+            }
+          ]
+        },
+        {
+          "id": "east",
+          "name": "東の境界",
+          "parentId": null,
+          "transform": {
+            "position": [
+              5.75,
+              0.3,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              0.5,
+              0.6,
+              14
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#28586a",
+              "roughness": 0.85
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                0.5,
+                0.6,
+                14
+              ]
+            }
+          ]
+        },
+        {
+          "id": "south",
+          "name": "南の境界",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0.3,
+              -6.75
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              12,
+              0.6,
+              0.5
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#28586a",
+              "roughness": 0.85
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                12,
+                0.6,
+                0.5
+              ]
+            }
+          ]
+        },
+        {
+          "id": "north",
+          "name": "北の境界",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0.3,
+              6.75
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              12,
+              0.6,
+              0.5
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#28586a",
+              "roughness": 0.85
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                12,
+                0.6,
+                0.5
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gate-west",
+          "name": "ゲート左柱",
+          "parentId": null,
+          "transform": {
+            "position": [
+              -1,
+              0.8,
+              4.8
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              0.35,
+              1.6,
+              0.35
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#e4b457",
+              "roughness": 0.85
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                0.35,
+                1.6,
+                0.35
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gate-east",
+          "name": "ゲート右柱",
+          "parentId": null,
+          "transform": {
+            "position": [
+              1,
+              0.8,
+              4.8
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              0.35,
+              1.6,
+              0.35
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#e4b457",
+              "roughness": 0.85
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                0.35,
+                1.6,
+                0.35
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gate-top",
+          "name": "ゲート上部",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              1.7,
+              4.8
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              2.35,
+              0.27,
+              0.35
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#e4b457",
+              "roughness": 0.85
+            }
+          ]
+        },
+        {
+          "id": "gate",
+          "name": "ゴール判定",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0.5,
+              4.8
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "collider",
+              "mode": "trigger",
+              "size": [
+                1.5,
+                1,
+                1
+              ],
+              "actions": [
+                {
+                  "type": "scene",
+                  "sceneId": "clear",
+                  "minimumScore": 3
+                }
+              ]
+            },
+            {
+              "type": "script",
+              "source": "function onTriggerEnter() { api.setText(\"hint\", \"ゲートを開くには結晶が3個必要です\"); }",
+              "properties": {}
+            }
+          ]
+        },
+        {
+          "id": "counter",
+          "name": "結晶 {score} / 3",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "ui",
+              "kind": "text",
+              "text": "結晶 {score} / 3",
+              "left": 4,
+              "top": 5
+            }
+          ]
+        },
+        {
+          "id": "hint",
+          "name": "WASD または矢印キーで移動",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "ui",
+              "kind": "text",
+              "text": "WASD または矢印キーで移動",
+              "left": 4,
+              "top": 13
+            }
+          ]
+        },
+        {
+          "id": "crystal-1",
+          "name": "結晶 1",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0.66,
+              -2
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "model",
+              "assetId": "crystal-model",
+              "animation": {
+                "clip": "Spin",
+                "loop": true,
+                "speed": 1
+              }
+            },
+            {
+              "type": "collider",
+              "mode": "trigger",
+              "size": [
+                1,
+                1.4,
+                1
+              ],
+              "once": true,
+              "actions": [
+                {
+                  "type": "score",
+                  "amount": 1
+                },
+                {
+                  "type": "sound",
+                  "assetId": "collect-sound"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "crystal-2",
+          "name": "結晶 2",
+          "parentId": null,
+          "transform": {
+            "position": [
+              2.9,
+              0.66,
+              0.15
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "model",
+              "assetId": "crystal-model",
+              "animation": {
+                "clip": "Spin",
+                "loop": true,
+                "speed": 1
+              }
+            },
+            {
+              "type": "collider",
+              "mode": "trigger",
+              "size": [
+                1,
+                1.4,
+                1
+              ],
+              "once": true,
+              "actions": [
+                {
+                  "type": "score",
+                  "amount": 1
+                },
+                {
+                  "type": "sound",
+                  "assetId": "collect-sound"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "crystal-3",
+          "name": "結晶 3",
+          "parentId": null,
+          "transform": {
+            "position": [
+              2.9,
+              0.66,
+              3.1
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "model",
+              "assetId": "crystal-model",
+              "animation": {
+                "clip": "Spin",
+                "loop": true,
+                "speed": 1
+              }
+            },
+            {
+              "type": "collider",
+              "mode": "trigger",
+              "size": [
+                1,
+                1.4,
+                1
+              ],
+              "once": true,
+              "actions": [
+                {
+                  "type": "score",
+                  "amount": 1
+                },
+                {
+                  "type": "sound",
+                  "assetId": "collect-sound"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clear",
+      "name": "クリア",
+      "activeCameraId": "island-camera",
+      "nodes": [
+        {
+          "id": "island-camera",
+          "name": "カメラ",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              11,
+              -11
+            ],
+            "rotation": [
+              50,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "camera",
+              "fov": 55,
+              "near": 0.1,
+              "far": 100
+            }
+          ]
+        },
+        {
+          "id": "sun",
+          "name": "太陽",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              10,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "light",
+              "kind": "directional",
+              "intensity": 2.2,
+              "shadows": true
+            }
+          ]
+        },
+        {
+          "id": "sky",
+          "name": "環境光",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "light",
+              "kind": "ambient",
+              "intensity": 0.85,
+              "color": "#c5e3ff"
+            }
+          ]
+        },
+        {
+          "id": "floor",
+          "name": "島の床",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              -0.5,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              12,
+              1,
+              14
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#acdccc",
+              "textureId": "floor-texture",
+              "roughness": 0.9,
+              "castShadows": false
+            },
+            {
+              "type": "collider",
+              "mode": "static",
+              "size": [
+                12,
+                1,
+                14
+              ]
+            }
+          ]
+        },
+        {
+          "id": "clear-beacon",
+          "name": "点灯したビーコン",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              1,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              2,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "mesh",
+              "primitive": "box"
+            },
+            {
+              "type": "material",
+              "color": "#75fff1",
+              "roughness": 0.85
+            }
+          ]
+        },
+        {
+          "id": "clear-title",
+          "name": "クリア！ ビーコンが点灯した",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "ui",
+              "kind": "text",
+              "text": "クリア！ ビーコンが点灯した",
+              "left": 7,
+              "top": 9
+            }
+          ]
+        },
+        {
+          "id": "restart",
+          "name": "もう一度遊ぶ",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "ui",
+              "kind": "button",
+              "text": "もう一度遊ぶ",
+              "left": 7,
+              "top": 20,
+              "actions": [
+                {
+                  "type": "scene",
+                  "sceneId": "island"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "return-title",
+          "name": "タイトルへ",
+          "parentId": null,
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "components": [
+            {
+              "type": "ui",
+              "kind": "button",
+              "text": "タイトルへ",
+              "left": 7,
+              "top": 30,
+              "actions": [
+                {
+                  "type": "scene",
+                  "sceneId": "title"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
