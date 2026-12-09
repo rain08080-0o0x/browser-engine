@@ -12,6 +12,10 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>) {
 
 function inspect(bytes: Uint8Array<ArrayBuffer>): Pick<Asset, 'kind' | 'mime'> {
   const matches = (signature: number[], offset = 0) => signature.every((byte, i) => bytes[offset + i] === byte);
+  if (matches([0, 97, 115, 109])) {
+    if (bytes.length > 4 * MiB || !WebAssembly.validate(bytes)) throw new Error('有効な4 MiB以下のWasmを指定してください。');
+    return { kind: 'wasm', mime: 'application/wasm' };
+  }
   if (matches([0x67, 0x6c, 0x54, 0x46])) {
     if (bytes.length < 20) throw new Error('GLBのヘッダーが壊れています。');
     const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -33,7 +37,7 @@ function inspect(bytes: Uint8Array<ArrayBuffer>): Pick<Asset, 'kind' | 'mime'> {
   if (matches([255, 216, 255])) return { kind: 'image', mime: 'image/jpeg' };
   if (matches([82, 73, 70, 70]) && matches([87, 65, 86, 69], 8)) return { kind: 'audio', mime: 'audio/wav' };
   if (matches([79, 103, 103, 83])) return { kind: 'audio', mime: 'audio/ogg' };
-  throw new Error('対応形式はGLB、PNG、JPEG、WAV、OGGです。');
+  throw new Error('対応形式はGLB、PNG、JPEG、WAV、OGG、WASMです。');
 }
 
 export async function readAsset(file: File) {

@@ -143,7 +143,11 @@ export function createRuntime(canvas: HTMLCanvasElement) {
         if (!definition) continue;
         if (scripts.size >= 16) { report('1シーンで実行できるスクリプトは16個です。'); break; }
         try {
-          const script = createScriptHost(definition.source, definition.properties,
+          const wasm = definition.language === 'cpp' || definition.language === 'csharp';
+          const asset = wasm ? project.assets.find(item => item.id === definition.assetId) : undefined;
+          const source = wasm ? (asset && files[asset.sha256]) : definition.source;
+          if (source === undefined) throw new Error('WebAssembly素材が見つかりません。');
+          const script = createScriptHost(source, definition.properties,
             command => applyScript(node.id, command), message => report(`${node.name}: ${message}`));
           scripts.set(node.id, script);
           script.event('onStart', payload(node.id));

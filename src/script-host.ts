@@ -15,10 +15,12 @@ type EventName = 'onStart' | 'onUpdate' | 'onAction' | 'onTriggerEnter' | 'onDes
 type Payload = { position: number[]; keys: string[]; argument?: string | number };
 
 export function createScriptHost(
-  source: string, properties: Record<string, string | number | boolean>,
+  source: string | Uint8Array<ArrayBuffer>, properties: Record<string, string | number | boolean>,
   apply: (command: ScriptCommand) => void, diagnostic: (message: string) => void,
 ) {
-  const worker = new Worker(new URL('./script-worker.ts', import.meta.url), { type: 'module' });
+  const worker = typeof source === 'string'
+    ? new Worker(new URL('./script-worker.ts', import.meta.url), { type: 'module' })
+    : new Worker(new URL('./wasm-script-worker.ts', import.meta.url), { type: 'module' });
   const events: Array<{ name: EventName; payload: Payload }> = [];
   let inFlight = true;
   let finished = false;

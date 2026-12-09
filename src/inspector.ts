@@ -1,3 +1,4 @@
+import { createVariableFields } from './script-variables';
 import type { Asset, SceneNode } from './project';
 
 type Component = SceneNode['components'][number];
@@ -84,31 +85,49 @@ export function renderComponents(
   const scriptDetails = document.createElement('details');
   scriptDetails.open = panel.querySelectorAll('details')[1]?.open ?? false;
   const scriptSummary = document.createElement('summary');
-  scriptSummary.textContent = 'JavaScript';
+  scriptSummary.textContent = 'ゲームスクリプト';
   const code = document.createElement('textarea');
   code.rows = 12;
   code.spellcheck = false;
   code.setAttribute('aria-label', 'ゲームスクリプト');
   code.value = script?.source ?? 'function onStart() { api.log("開始"); }';
-  const props = document.createElement('textarea');
-  props.rows = 4;
-  props.setAttribute('aria-label', '公開プロパティJSON');
-  props.value = JSON.stringify(script?.properties ?? {}, null, 2);
-  props.oninput = () => props.setCustomValidity('');
+  const language = document.createElement('select');
+  language.setAttribute('aria-label', 'スクリプト言語');
+  language.add(new Option('JavaScript', 'javascript'));
+  language.add(new Option('C++（コンパイル済みWasm）', 'cpp'));
+  language.add(new Option('C#（互換Wasmのみ）', 'csharp'));
+  language.value = script?.language ?? 'javascript';
+  const assetPick = document.createElement('select');
+  assetPick.setAttribute('aria-label', 'WebAssemblyファイル');
+  assetPick.add(new Option('Wasm素材を選ぶ', ''));
+  for (const asset of assets.filter(asset => asset.kind === 'wasm')) assetPick.add(new Option(asset.name, asset.id));
+  if (script?.assetId) assetPick.value = script.assetId;
+  const hint = document.createElement('p');
+  hint.textContent = '素材から、このエンジンのABIに対応する .wasm を取り込んで選択します。';
+  const fields = createVariableFields(script?.properties ?? {});
+  function changeLanguage() {
+    const compiled = language.value !== 'javascript';
+    assetPick.hidden = !compiled;
+    assetPick.required = compiled;
+    code.hidden = compiled;
+    hint.hidden = !compiled;
+  }
+  language.onchange = changeLanguage;
+  changeLanguage();
   const scriptForm = document.createElement('form');
   const applyScript = document.createElement('button');
   applyScript.textContent = 'スクリプトを適用';
   scriptForm.onsubmit = event => {
     event.preventDefault();
-    try {
-      apply([...node.components.filter(component => component.type !== 'script'),
-        { type: 'script', source: code.value, properties: JSON.parse(props.value) }]);
-    } catch {
-      props.setCustomValidity('公開プロパティのJSONを確認してください。');
-      props.reportValidity();
-    }
+    const properties = fields.read();
+    if (!properties) return;
+    const compiled = language.value !== 'javascript';
+    apply([...node.components.filter(component => component.type !== 'script'), {
+      type: 'script', language: language.value, source: code.value, properties,
+      ...(compiled ? { assetId: assetPick.value } : {}),
+    }]);
   };
-  scriptForm.append(code, props, applyScript);
+  scriptForm.append(language, code, assetPick, hint, fields.element, applyScript);
   if (script) {
     const remove = document.createElement('button');
     remove.type = 'button';

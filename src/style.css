@@ -55,3 +55,7 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 #inspector input[type="checkbox"] { width: auto; margin: 0 4px 0 0; padding: 0; }
 #editor-ui { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 #editor-ui .game-widget { pointer-events: none; }
+.script-variable { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 8px; }
+.script-variable input { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.script-variable input[type="checkbox"] { justify-self: start; align-self: center; }
+.script-variable button { margin: 0; }

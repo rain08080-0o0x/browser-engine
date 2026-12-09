@@ -1,0 +1,119 @@
+import type { ScriptCommand } from './script-host';
+
+type Variable = string | number | boolean;
+type Payload = { position: number[]; keys: string[]; argument?: string | number };
+const eventNames = new Set(['onStart', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy']);
+const memory = new WebAssembly.Memory({ initial: 2, maximum: 64 });
+const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+let instance: WebAssembly.Instance | undefined;
+let properties: Record<string, Variable> = Object.create(null);
+let payload: Payload | undefined;
+let commands: ScriptCommand[] = [];
+
+function range(pointer: number, length: number, limit: number) {
+  if (pointer < 0 || length < 0 || length > limit || pointer + length > memory.buffer.byteLength) {
+    throw new Error('Wasmのメモリ参照が範囲外です。');
+  }
+  return new Uint8Array(memory.buffer, pointer, length);
+}
+
+function read(pointer: number, length: number, limit = 512) {
+  return decoder.decode(range(pointer, length, limit));
+}
+
+function write(text: string, pointer: number, capacity: number) {
+  const bytes = encoder.encode(text);
+  if (bytes.length > capacity) return -bytes.length;
+  range(pointer, bytes.length, 4096).set(bytes);
+  return bytes.length;
+}
+
+function push(command: ScriptCommand) {
+  if (!payload) throw new Error('コマンドはライフサイクル関数内で呼び出してください。');
+  if (commands.length >= 32) throw new Error('Wasmのコマンド上限を超えました。');
+  commands.push(command);
+}
+
+const engine = {
+  move: (x: number, y: number, z: number) => push({ type: 'move', x, y, z }),
+  log: (pointer: number, length: number) => push({ type: 'log', text: read(pointer, length) }),
+  set_text: (id: number, idLength: number, text: number, length: number) =>
+    push({ type: 'text', id: read(id, idLength, 128), text: read(text, length).slice(0, 200) }),
+  load_scene: (pointer: number, length: number) => push({ type: 'scene', id: read(pointer, length, 128) }),
+  play_sound: (pointer: number, length: number) => push({ type: 'sound', id: read(pointer, length, 128) }),
+  position: (axis: number) => payload?.position[axis] ?? 0,
+  is_pressed: (pointer: number, length: number) => Number(payload?.keys.includes(read(pointer, length, 64)) ?? false),
+  property_number: (pointer: number, length: number, fallback: number) => {
+    const value = properties[read(pointer, length, 256)];
+    return typeof value === 'number' ? value : fallback;
+  },
+  property_bool: (pointer: number, length: number, fallback: number) => {
+    const value = properties[read(pointer, length, 256)];
+    return typeof value === 'boolean' ? Number(value) : Number(Boolean(fallback));
+  },
+  property_text: (name: number, length: number, output: number, capacity: number) => {
+    const value = properties[read(name, length, 256)];
+    return write(typeof value === 'string' ? value : '', output, capacity);
+  },
+  event_text: (output: number, capacity: number) =>
+    write(typeof payload?.argument === 'string' ? payload.argument : '', output, capacity),
+};
+
+function forbidPrivateMemory(bytes: Uint8Array) {
+  let offset = 8;
+  function leb() {
+    let value = 0;
+    for (let shift = 0; shift < 35 && offset < bytes.length; shift += 7) {
+      const byte = bytes[offset++];
+      value += (byte & 127) * 2 ** shift;
+      if (!(byte & 128)) return value;
+    }
+    throw new Error('Wasmのセクションが不正です。');
+  }
+  while (offset < bytes.length) {
+    const section = bytes[offset++];
+    const size = leb();
+    const end = offset + size;
+    if (end > bytes.length || (section === 5 && leb() !== 0)) {
+      throw new Error('Wasmのメモリは env.memory をインポートしてください。');
+    }
+    offset = end;
+  }
+}
+
+self.onmessage = async ({ data }) => {
+  try {
+    if (data.kind === 'init') {
+      if (!(data.source instanceof Uint8Array) || data.source.length > 4 * 1024 * 1024) {
+        throw new Error('Wasmの上限は4 MiBです。');
+      }
+      const module = await WebAssembly.compile(data.source);
+      forbidPrivateMemory(data.source);
+      for (const item of WebAssembly.Module.imports(module)) {
+        if (item.module === 'env' && item.name === 'memory' && item.kind === 'memory') continue;
+        if (item.module === 'engine' && item.kind === 'function' && Object.hasOwn(engine, item.name)) continue;
+        throw new Error(`未対応のWasmインポート: ${item.module}.${item.name}`);
+      }
+      properties = Object.assign(Object.create(null), data.properties);
+      instance = await WebAssembly.instantiate(module, { env: { memory }, engine });
+      if (!WebAssembly.Module.exports(module).some(entry => entry.kind === 'function' && eventNames.has(entry.name))) {
+        throw new Error('onStart などのエンジン用関数をエクスポートしてください。');
+      }
+      self.postMessage({ commands: [] });
+    } else {
+      commands = [];
+      payload = data.payload;
+      const callback = eventNames.has(data.name) && instance?.exports[data.name];
+      if (typeof callback === 'function') {
+        if (data.name === 'onUpdate') callback(typeof payload?.argument === 'number' ? payload.argument : 0);
+        else callback();
+      }
+      self.postMessage({ commands });
+    }
+  } catch (error) {
+    self.postMessage({ error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    payload = undefined;
+  }
+};

@@ -3,8 +3,8 @@ import { z } from 'zod';
 const id = z.string().min(1);
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const asset = z.object({
-  id, name: z.string().min(1), kind: z.enum(['model', 'image', 'audio']),
-  mime: z.enum(['model/gltf-binary', 'image/png', 'image/jpeg', 'audio/wav', 'audio/ogg']),
+  id, name: z.string().min(1), kind: z.enum(['model', 'image', 'audio', 'wasm']),
+  mime: z.enum(['model/gltf-binary', 'image/png', 'image/jpeg', 'audio/wav', 'audio/ogg', 'application/wasm']),
   size: z.number().int().positive().max(50 * 1024 * 1024),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
@@ -38,6 +38,7 @@ const component = z.discriminatedUnion('type', [
     text: z.string().max(200), assetId: id.optional(), left: z.number().min(0).max(100),
     top: z.number().min(0).max(100), actions: actions.optional() }).strict(),
   z.object({ type: z.literal('script'), source: z.string().max(32_768),
+    language: z.enum(['javascript', 'cpp', 'csharp']).optional(), assetId: id.optional(),
     properties: z.record(z.string().max(64), z.union([z.string().max(1024), z.number().finite(), z.boolean()]))
       .refine(value => Object.keys(value).length <= 32),
   }).strict(),
@@ -101,6 +102,10 @@ const schema = z.object({
               invalid('アクションの参照がありません。', [...path, nodeIndex, 'components']);
             }
           }
+        }
+        if (component.type === 'script' && (component.language === 'cpp' || component.language === 'csharp') &&
+          (!component.assetId || assets.get(component.assetId)?.kind !== 'wasm')) {
+          invalid('スクリプトのWebAssembly素材がありません。', [...path, nodeIndex, 'components']);
         }
         if (component.type === 'camera'  && (component.near ?? 0.1) >= (component.far ?? 200)) {
           invalid('カメラの遠クリップは近クリップより大きくしてください。', [...path, nodeIndex, 'components']);

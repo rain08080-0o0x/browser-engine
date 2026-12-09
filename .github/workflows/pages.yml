@@ -28,6 +28,16 @@ jobs:
       - run: npm run build
       - run: node scripts/package-win.mjs --template
       - run: node scripts/publish-template.mjs
+      - name: Build C++ script example
+        run: |
+          if ! command -v clang++ >/dev/null || ! command -v wasm-ld >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y clang lld
+          fi
+          mkdir -p dist/examples
+          clang++ --target=wasm32-unknown-unknown -Oz -nostdlib \
+            -Wl,--no-entry -Wl,--import-memory -Wl,--initial-memory=131072 -Wl,--max-memory=4194304 \
+            -o dist/examples/wasmdemo.wasm examples/wasm-script.cpp
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
