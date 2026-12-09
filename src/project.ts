@@ -2,8 +2,15 @@ import { z } from 'zod';
 
 const id = z.string().min(1);
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
+const asset = z.object({
+  id, name: z.string().min(1), kind: z.enum(['model', 'image', 'audio']),
+  mime: z.enum(['model/gltf-binary', 'image/png', 'image/jpeg', 'audio/wav', 'audio/ogg']),
+  size: z.number().int().positive().max(50 * 1024 * 1024),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+
 const component = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('mesh'), primitive: z.enum(['box', 'ground']) }).strict(),
+  z.object({ type: z.literal('mesh'), primitive: z.enum(['box', 'ground', 'model']), assetId: id.optional() }).strict(),
   z.object({ type: z.literal('camera') }).strict(),
   z.object({ type: z.literal('light') }).strict(),
   z.object({ type: z.literal('keyboardMovement'), speed: z.number().positive().max(20) }).strict(),
@@ -25,7 +32,7 @@ const schema = z.object({
   id,
   name: z.string().min(1),
   startSceneId: id,
-  assets: z.tuple([]),
+  assets: z.array(asset).max(1999),
   scenes: z.array(z.object({
     id, name: z.string().min(1), activeCameraId: id, nodes: z.array(node).max(500),
   }).strict()).min(1).max(100),
@@ -38,6 +45,8 @@ const schema = z.object({
   if (new Set(project.scenes.map(scene => scene.id)).size !== project.scenes.length) {
     invalid('シーンIDが重複しています。', ['scenes']);
   }
+  const assets = new Map(project.assets.map(item => [item.id, item]));
+  if (assets.size !== project.assets.length) invalid('素材IDが重複しています。', ['assets']);
   project.scenes.forEach((scene, index) => {
     const path = ['scenes', index, 'nodes'];
     const nodes = new Map(scene.nodes.map(node => [node.id, node]));
@@ -46,6 +55,12 @@ const schema = z.object({
       invalid('有効なカメラがありません。', ['scenes', index, 'activeCameraId']);
     }
     scene.nodes.forEach((node, nodeIndex) => {
+      for (const component of node.components) {
+        if (component.type === 'mesh' && component.primitive === 'model' &&
+          (!component.assetId || assets.get(component.assetId)?.kind !== 'model')) {
+          invalid('モデル素材がありません。', [...path, nodeIndex, 'components']);
+        }
+      }
       const seen = new Set([node.id]);
       let parent = node.parentId;
       while (parent !== null) {
@@ -65,6 +80,8 @@ const schema = z.object({
 });
 
 export type Project = z.infer<typeof schema>;
+export type Asset = Project['assets'][number];
+export type AssetFiles = Record<string, Uint8Array<ArrayBuffer>>;
 export type SceneData = Project['scenes'][number];
 export type SceneNode = SceneData['nodes'][number];
 export type Transform = SceneNode['transform'];

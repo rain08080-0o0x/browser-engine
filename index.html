@@ -12,8 +12,8 @@
         <button id="undo">元に戻す</button>
         <button id="redo">やり直す</button>
         <button id="play">再生</button>
-        <button id="save">JSONを保存</button>
-        <label class="file">JSONを読み込む<input id="open" type="file" accept=".json,application/json"></label>
+        <button id="save">プロジェクトを保存</button>
+        <label class="file">プロジェクトを読み込む<input id="open" type="file" accept=".zip,.json"></label>
       </nav>
       <p id="status" role="status"></p>
     </header>
@@ -44,6 +44,12 @@
         <p id="components"></p>
       </aside>
     </main>
+    <section id="assets-panel" hidden>
+      <h2>素材</h2>
+      <label>素材を追加<input id="asset-open" type="file" accept=".glb,.png,.jpg,.jpeg,.wav,.ogg" multiple></label>
+      <div id="asset-list"></div>
+      <p id="save-status" role="status"></p>
+    </section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,3 +1,6 @@
+import { archiveProject, parseArchive, readAsset } from './archive';
+import { saveWorkspace } from './storage';
+import type { AssetFiles } from './project';
 import { createHistory } from './history';
 import { addNode, duplicateSubtree, subtree } from './scene-edit';
 import { parseProject, startScene, type Project, type Transform } from './project';
@@ -12,8 +15,32 @@ const fields = [
   ['position', '位置'], ['rotation', '回転 (°)'], ['scale', '拡縮'],
 ] as const;
 
-export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeof createRuntime>, initial: Project) {
+export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeof createRuntime>, initial: Project, initialFiles: AssetFiles) {
   let project = initial;
+  let files = initialFiles;
+  let saveTimer: ReturnType<typeof setTimeout>;
+  let saveQueue = Promise.resolve();
+  let saveRevision = 0;
+  let busy = false;
+  const assetOpen = element<HTMLInputElement>('asset-open');
+  const saveStatus = element('save-status');
+  const selectedFiles = () => Object.fromEntries(project.assets.map(asset => [asset.sha256, files[asset.sha256]]));
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    const revision = ++saveRevision;
+    saveStatus.textContent = '保存待ち';
+    const entry = { project, files: selectedFiles() };
+    saveTimer = setTimeout(() => {
+      saveQueue = saveQueue.then(async () => {
+        try {
+          await saveWorkspace(entry);
+          if (revision === saveRevision) saveStatus.textContent = '自動保存済み';
+        } catch {
+          if (revision === saveRevision) saveStatus.textContent = '自動保存できません。ZIPで保存できます。';
+        }
+      });
+    }, 350);
+  }
   let selected = startScene(project).nodes.find(node => node.components.some(c => c.type === 'keyboardMovement'))?.id
     ?? startScene(project).activeCameraId;
   let playing = false;
@@ -39,7 +66,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   const nodes = () => startScene(project).nodes;
 
   function select(id: string) {
-    if (view.dragging) return;
+    if (view.dragging || busy) return;
     selected = id;
     renderPanels();
   }
@@ -102,11 +129,18 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     form.append(apply);
     element('components').textContent = node.components.map(component => component.type).join(' · ');
     view.highlight(node.id);
+    renderAssets();
   }
 
   function load(next: Project, nextPlaying: boolean) {
     view.detach();
-    loaded = runtime.load(next, nextPlaying);
+    loaded = runtime.load(next, nextPlaying, files);
+    const scene = loaded;
+    void scene.ready.then(() => {
+      if (loaded === scene && !playing) view.highlight(selected);
+    }).catch(error => {
+      if (loaded === scene) status.textContent = `モデルの読み込みに失敗しました — ${String(error)}`;
+    });
     project = next;
     playing = nextPlaying;
     refreshHistory();
@@ -115,6 +149,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     open.disabled = playing;
     element('hierarchy').hidden = playing;
     element('inspector').hidden = playing;
+    element('assets-panel').hidden = playing;
     status.textContent = playing ? 'WASD または矢印キーで移動' : project.name;
     if (playing) canvas.focus();
     else {
@@ -148,6 +183,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     status.textContent = project.name;
     history.record(previous);
     refreshHistory();
+    scheduleSave();
   }
 
   function commitTransform(id: string, transform: Transform) {
@@ -161,26 +197,27 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     if (!entry) return;
     selected = entry.selected;
     load(entry.project, false);
+    scheduleSave();
   }
 
-  undo.onclick = () => { if (!view.dragging) restore(history.undo(snapshot())); };
-  redo.onclick = () => { if (!view.dragging) restore(history.redo(snapshot())); };
+  undo.onclick = () => { if (!view.dragging && !busy) restore(history.undo(snapshot())); };
+  redo.onclick = () => { if (!view.dragging && !busy) restore(history.redo(snapshot())); };
   parent.onchange = () => {
-    if (view.dragging) return;
+    if (view.dragging || busy) return;
     edit(next => {
       startScene(next).nodes.find(node => node.id === selected)!.parentId = parent.value || null;
       return selected;
     });
   };
   element('add').onclick = () => {
-    if (!view.dragging) edit(next => addNode(startScene(next),
+    if (!view.dragging && !busy) edit(next => addNode(startScene(next),
       element<HTMLSelectElement>('add-kind').value as Parameters<typeof addNode>[1]));
   };
   element('duplicate').onclick = () => {
-    if (!view.dragging) edit(next => duplicateSubtree(startScene(next), selected));
+    if (!view.dragging && !busy) edit(next => duplicateSubtree(startScene(next), selected));
   };
   deleteButton.onclick = () => {
-    if (view.dragging) return;
+    if (view.dragging || busy) return;
     edit(next => {
       const scene = startScene(next);
       const removed = new Set(subtree(scene, selected).map(node => node.id));
@@ -192,7 +229,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   for (const button of modeButtons) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === 'position'));
     button.onclick = () => {
-      if (view.dragging) return;
+      if (view.dragging || busy) return;
       for (const candidate of modeButtons) candidate.setAttribute('aria-pressed', String(candidate === button));
       view.setMode(button.dataset.mode as Parameters<typeof view.setMode>[0]);
     };
@@ -204,7 +241,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       load(project, false);
       return;
     }
-    if (playing || view.dragging || (target instanceof HTMLElement &&
+    if (playing || busy || view.dragging || (target instanceof HTMLElement &&
       (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)))) return;
     if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ') {
       event.preventDefault();
@@ -227,7 +264,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
 
   form.onsubmit = event => {
     event.preventDefault();
-    if (view.dragging) return;
+    if (view.dragging || busy) return;
     const node = nodes().find(candidate => candidate.id === selected)!;
     const transform = structuredClone(node.transform);
     for (const [key] of fields) {
@@ -237,29 +274,101 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
     commitTransform(node.id, transform);
   };
-  play.onclick = () => { if (!view.dragging) load(project, !playing); };
+  play.onclick = () => { if (!view.dragging && !busy) load(project, !playing); };
+  function renderAssets() {
+    const list = element('asset-list');
+    list.replaceChildren();
+    for (const asset of project.assets) {
+      const row = document.createElement('div');
+      row.className = 'asset-item';
+      row.append(document.createTextNode(asset.name));
+      if (asset.kind === 'model') {
+        const place = document.createElement('button');
+        place.textContent = '配置';
+        place.onclick = () => {
+          if (busy || view.dragging) return;
+          edit(draft => {
+            const scene = startScene(draft);
+            const id = addNode(scene, 'empty');
+            const node = scene.nodes.find(item => item.id === id)!;
+            node.name = asset.name;
+            node.components = [{ type: 'mesh', primitive: 'model', assetId: asset.id }];
+            return id;
+          });
+        };
+        row.append(place);
+      }
+      const remove = document.createElement('button');
+      remove.textContent = '素材を削除';
+      remove.disabled = project.scenes.some(scene => scene.nodes.some(node =>
+        node.components.some(component => 'assetId' in component && component.assetId === asset.id)));
+      remove.onclick = () => {
+        if (busy || view.dragging) return;
+        edit(draft => {
+          draft.assets = draft.assets.filter(item => item.id !== asset.id);
+          return selected;
+        }, false);
+      };
+      row.append(remove);
+      list.append(row);
+    }
+  }
+  assetOpen.onchange = async () => {
+    const chosen = Array.from(assetOpen.files ?? []);
+    assetOpen.value = '';
+    if (busy || view.dragging || !chosen.length) return;
+    busy = true;
+    try {
+      let total = Object.values(selectedFiles()).reduce((sum, data) => sum + data.byteLength, 0);
+      for (const file of chosen) {
+        total += file.size;
+        if (total > 190 * 1024 * 1024) throw new Error('素材の合計上限を超えています。');
+      }
+      const imported: Awaited<ReturnType<typeof readAsset>>[] = [];
+      for (const file of chosen) imported.push(await readAsset(file));
+      for (const { asset, bytes } of imported) files[asset.sha256] = bytes;
+      edit(draft => {
+        draft.assets.push(...imported.map(item => item.asset));
+        return selected;
+      }, false);
+    } catch (error) { status.textContent = `素材の取り込みに失敗しました — ${String(error)}`; }
+    finally { busy = false; }
+  };
   element('save').onclick = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.download = 'game.json';
-    link.href = url;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const url = URL.createObjectURL(new Blob([archiveProject(project, files)], { type: 'application/zip' }));
+      const link = document.createElement('a');
+      link.download = 'game.zip';
+      link.href = url;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { status.textContent = `ZIP保存失敗 — ${String(error)}`; }
   };
   open.onchange = async () => {
     const file = open.files?.[0];
     open.value = '';
-    if (!file) return;
+    if (!file || busy || view.dragging) return;
+    busy = true;
     open.disabled = true;
     play.disabled = true;
     try {
-      if (file.size > 1024 * 1024) throw new Error('試作の上限は1 MiBです。');
-      load(parseProject(JSON.parse(await file.text())), false);
+      const isJson = file.name.toLowerCase().endsWith('.json');
+      if (file.size > (isJson ? 10 : 200) * 1024 * 1024) throw new Error('ファイルの上限を超えています。');
+      const imported = isJson
+        ? { project: parseProject(JSON.parse(await file.text())), files: {} }
+        : await parseArchive(new Uint8Array(await file.arrayBuffer()));
+      if (isJson && imported.project.assets.length) throw new Error('素材があるプロジェクトはZIPで読み込んでください。');
+      const previousFiles = files;
+      files = imported.files;
+      try { load(imported.project, false); }
+      catch (error) { files = previousFiles; load(project, false); throw error; }
       history.clear();
       refreshHistory();
+      scheduleSave();
     } catch (error) {
       status.textContent = `読み込み失敗 — ${error instanceof Error ? error.message : String(error)}`;
     } finally {
+      busy = false;
       open.disabled = false;
       play.disabled = false;
     }

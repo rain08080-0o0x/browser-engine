@@ -4,10 +4,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+import { parseArchive } from '../src/archive.ts';
 import { parseProject } from '../src/project.ts';
 
 const projectPath = process.argv[2] ?? 'src/demo.json';
-const project = parseProject(JSON.parse(await readFile(projectPath, 'utf8')));
+const imported = projectPath.toLowerCase().endsWith('.zip');
+const { project, files } = imported
+  ? await parseArchive(await readFile(projectPath))
+  : { project: parseProject(JSON.parse(await readFile(projectPath, 'utf8'))), files: {} };
+if (!imported && project.assets.length) throw new Error('Use a project ZIP for projects with assets.');
 const electron = JSON.parse(await readFile('node_modules/electron/package.json', 'utf8'));
 const staging = await mkdtemp(join(tmpdir(), 'browser-engine-'));
 const output = resolve('out');
@@ -15,6 +20,10 @@ try {
   await mkdir(output, { recursive: true });
   await cp('dist', join(staging, 'dist'), { recursive: true });
   await writeFile(join(staging, 'dist/game.json'), JSON.stringify(project));
+  await mkdir(join(staging, 'dist', 'assets'), { recursive: true });
+  for (const [hash, bytes] of Object.entries(files)) {
+    await writeFile(join(staging, 'dist', 'assets', hash), bytes);
+  }
   await copyFile('desktop/main.cjs', join(staging, 'main.cjs'));
   await writeFile(join(staging, 'package.json'), JSON.stringify({
     name: 'browser-engine-demo', version: '0.1.0', main: 'main.cjs',

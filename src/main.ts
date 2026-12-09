@@ -1,6 +1,7 @@
+import { restoreWorkspace } from './storage';
 import './style.css';
 import demo from './demo.json';
-import { parseProject } from './project';
+import { parseProject, type AssetFiles } from './project';
 import { createRuntime } from './runtime';
 import { element, startEditor } from './editor';
 
@@ -10,19 +11,28 @@ const player = new URLSearchParams(location.search).get('mode') === 'player';
 
 async function start() {
   let project = parseProject(demo);
+  const files: AssetFiles = Object.create(null);
   if (player) {
     const response = await fetch(new URL('game.json', location.href));
     if (!response.ok) throw new Error('ゲームデータが見つかりません。');
     project = parseProject(await response.json());
+    await Promise.all(project.assets.map(async asset => {
+      const assetResponse = await fetch(new URL('assets/' + asset.sha256, location.href));
+      if (!assetResponse.ok) throw new Error(`素材がありません: ${asset.name}`);
+      files[asset.sha256] = new Uint8Array(await assetResponse.arrayBuffer());
+    }));
   }
   const runtime = createRuntime(canvas);
   if (player) {
-    runtime.load(project, true);
+    await runtime.load(project, true, files).ready;
     status.textContent = 'WASD または矢印キーで箱を操作';
     canvas.focus();
     canvas.addEventListener('pointerdown', () => canvas.focus());
   } else {
-    startEditor(canvas, runtime, project);
+    let saved;
+    try { saved = await restoreWorkspace(); }
+    catch { element('save-status').textContent = '自動保存を読み込めませんでした。'; }
+    startEditor(canvas, runtime, saved?.project ?? project, saved?.files ?? {});
   }
   window.addEventListener('pagehide', event => {
     if (!event.persisted) runtime.dispose();

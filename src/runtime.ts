@@ -1,6 +1,6 @@
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { startScene, type Project } from './project';
+import { startScene, type Project, type AssetFiles } from './project';
 import { createScene } from './scene';
 
 export function createRuntime(canvas: HTMLCanvasElement) {
@@ -35,8 +35,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   });
 
   return {
-    load(project: Project, playing: boolean) {
-      const next = createScene(engine, startScene(project), movement, !playing);
+    load(project: Project, playing: boolean, files: AssetFiles = {}) {
+      const next = createScene(engine, startScene(project), movement, !playing, project.assets, files);
       clearKeys();
       current?.dispose();
       current = next;

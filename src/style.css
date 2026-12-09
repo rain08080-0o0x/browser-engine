@@ -30,3 +30,7 @@ fieldset input { min-width: 0; }
 .tools button { margin: 0; }
 select { font: inherit; background: #253950; color: inherit; border: 1px solid #526681; padding: 5px; max-width: 100%; }
 #parent { display: block; width: 100%; margin-top: 4px; }
+#assets-panel { padding: 12px 24px; border-top: 1px solid #35455d; }
+#asset-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.asset-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.asset-item button { margin: 0; }
