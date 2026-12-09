@@ -2,7 +2,7 @@ import type { Asset, AssetFiles, GameAction, SceneData } from './project';
 
 export function createGameUi(
   overlay: HTMLElement, data: SceneData, assets: Asset[], files: AssetFiles,
-  dispatch: (actions: readonly GameAction[]) => void, onAction: (id: string) => void,
+  dispatch?: (actions: readonly GameAction[]) => void, onAction?: (id: string) => void,
 ) {
   const urls = new Map<string, string>();
   const sounds = new Set<HTMLAudioElement>();
@@ -43,7 +43,10 @@ export function createGameUi(
       if (url) widget.src = url;
     } else {
       labels.set(widget, component.text);
-      if (widget instanceof HTMLButtonElement) widget.onclick = () => { onAction(node.id); dispatch(component.actions ?? []); };
+      if (widget instanceof HTMLButtonElement) {
+        if (dispatch) widget.onclick = () => { onAction?.(node.id); dispatch(component.actions ?? []); };
+        else widget.tabIndex = -1;
+      }
     }
     fragment.append(widget);
   }

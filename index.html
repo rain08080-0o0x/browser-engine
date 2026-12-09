@@ -36,10 +36,11 @@
           <button id="duplicate">複製</button>
           <button id="delete">削除</button>
         </div>
-        <div id="nodes"></div>
+        <div id="nodes" tabindex="0" role="region" aria-label="オブジェクト階層"></div>
       </aside>
       <div id="stage">
         <canvas id="viewport" tabindex="0" aria-label="3D ビュー"></canvas>
+        <div id="editor-ui" aria-hidden="true" inert hidden></div>
         <div id="game-ui" hidden></div>
       </div>
       <aside id="inspector" hidden>
@@ -52,6 +53,8 @@
           <button data-mode="scale">拡縮</button>
         </div>
         <button id="focus-selection" title="選択へフォーカス (F)">選択へフォーカス</button>
+        <label><input id="show-frustum" type="checkbox" checked> 選択カメラの範囲</label>
+        <label><input id="show-editor-ui" type="checkbox" checked> ゲームUIをプレビュー</label>
         <form id="transform"></form>
         <div id="components"></div>
       </aside>

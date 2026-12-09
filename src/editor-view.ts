@@ -1,3 +1,4 @@
+import { createCameraFrustum } from './camera-frustum';
 import '@babylonjs/core/Culling/ray';
 import { GizmoManager } from '@babylonjs/core/Gizmos/gizmoManager';
 import type { Transform } from './project';
@@ -20,6 +21,8 @@ export function createEditorView(
   let gizmos: GizmoManager | undefined;
   let mode: Mode = 'position';
   let dragging = false;
+  let frustum: ReturnType<typeof createCameraFrustum> | undefined;
+  let frustumVisible = true;
   let navigation: ReturnType<typeof attachNavigation> | undefined;
   let selected: string | undefined;
   function configure() {
@@ -32,6 +35,10 @@ export function createEditorView(
   }
   return {
     get dragging() { return dragging; },
+    setFrustumVisible(value: boolean) {
+      frustumVisible = value;
+      frustum?.setVisible(value);
+    },
     get navigating() { return navigation?.active ?? false; },
     focusSelection() {
       const node = selected && scene?.nodes.get(selected);
@@ -50,6 +57,8 @@ export function createEditorView(
       dragging = false;
       gizmos?.dispose();
       gizmos = undefined;
+      frustum?.dispose();
+      frustum = undefined;
       navigation?.dispose();
       navigation = undefined;
     },
@@ -62,6 +71,8 @@ export function createEditorView(
       camera.upperRadiusLimit = 500;
       navigation = attachNavigation(canvas, camera, () => dragging);
       loaded.scene.activeCamera = camera;
+      frustum = createCameraFrustum(loaded.scene);
+      frustum.setVisible(frustumVisible);
       gizmos = new GizmoManager(loaded.scene);
       gizmos.usePointerToAttachGizmos = false;
       for (const kind of ['position', 'rotation', 'scale'] as const) {
@@ -93,6 +104,7 @@ export function createEditorView(
     },
     highlight(id: string) {
       selected = id;
+      frustum?.select(scene?.cameras.get(id));
       configure();
       for (const mesh of scene?.scene.meshes ?? []) {
         mesh.showBoundingBox = mesh.metadata?.nodeId === selected;

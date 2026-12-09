@@ -140,7 +140,7 @@ export function createScene(
     scene.activeCamera = cameras.get(data.activeCameraId)!;
     const step = editing ? () => {} : createPhysics(data, nodes, movement, dispatch, onTrigger);
     return {
-      scene, nodes, ready: Promise.all(pending),
+      scene, nodes, cameras, ready: Promise.all(pending),
       update: step,
       dispose() { disposed = true; scene.dispose(); nodes.clear(); for (const url of urls) URL.revokeObjectURL(url); },
     };

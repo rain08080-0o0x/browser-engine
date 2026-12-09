@@ -1,3 +1,4 @@
+import { createGameUi } from './game-ui';
 import { renderComponents } from './inspector';
 import { archiveProject, parseArchive, readAsset } from './archive';
 import { saveWorkspace } from './storage';
@@ -62,6 +63,22 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   const redo = element<HTMLButtonElement>('redo');
   const parent = element<HTMLSelectElement>('parent');
   const deleteButton = element<HTMLButtonElement>('delete');
+  const collapsed = new Map<string, Set<string>>();
+  let lastTreeSelection: string | undefined;
+  const showFrustum = element<HTMLInputElement>('show-frustum');
+  showFrustum.onchange = () => view.setFrustumVisible(showFrustum.checked);
+  const showEditorUi = element<HTMLInputElement>('show-editor-ui');
+  let editorUi: ReturnType<typeof createGameUi> | undefined;
+  function renderEditorUi() {
+    editorUi?.dispose();
+    editorUi = undefined;
+    if (playing || !showEditorUi.checked) return;
+    const scene = editingScene();
+    if (!scene.nodes.some(node => node.components.some(component => component.type === 'ui'))) return;
+    editorUi = createGameUi(element('editor-ui'), scene, project.assets, files);
+    editorUi.mount(0);
+  }
+  showEditorUi.onchange = renderEditorUi;
   element('focus-selection').onclick = () => view.focusSelection();
   const modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mode]'));
   const refreshHistory = () => {
@@ -79,6 +96,17 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
 
   function renderPanels() {
     const hierarchy = element('nodes');
+    const focused = document.activeElement;
+    const focusedId = focused instanceof HTMLElement && hierarchy.contains(focused) ? focused.dataset.nodeId : undefined;
+    const scope = JSON.stringify([project.id, editingSceneId]);
+    const folded = collapsed.get(scope) ?? new Set<string>();
+    collapsed.set(scope, folded);
+    let ancestor = nodes().find(node => node.id === selected)?.parentId;
+    while (ancestor) {
+      folded.delete(ancestor);
+      ancestor = nodes().find(node => node.id === ancestor)?.parentId;
+    }
+    const scroll = { top: hierarchy.scrollTop, left: hierarchy.scrollLeft };
     const byParent = new Map<string | null, ReturnType<typeof nodes>>();
     for (const node of nodes()) {
       const siblings = byParent.get(node.parentId) ?? [];
@@ -90,16 +118,56 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       for (const node of byParent.get(parent) ?? []) {
         const item = document.createElement('li');
         const button = document.createElement('button');
+        const row = document.createElement('div');
+        row.className = 'hierarchy-row';
+        button.className = 'hierarchy-node';
+        button.dataset.nodeId = node.id;
         button.textContent = node.name;
         button.setAttribute('aria-pressed', String(node.id === selected));
         button.onclick = () => select(node.id);
-        item.append(button);
-        if (byParent.has(node.id)) item.append(branch(node.id));
+        if (byParent.has(node.id)) {
+          const children = branch(node.id);
+          const disclosure = document.createElement('button');
+          disclosure.className = 'hierarchy-disclosure';
+          function updateDisclosure() {
+            const open = !folded.has(node.id);
+            disclosure.textContent = open ? '▾' : '▸';
+            disclosure.setAttribute('aria-expanded', String(open));
+            disclosure.setAttribute('aria-label', `${node.name}の子を${open ? '閉じる' : '開く'}`);
+            children.hidden = !open;
+          }
+          disclosure.onclick = () => {
+            if (folded.has(node.id)) folded.delete(node.id);
+            else folded.add(node.id);
+            updateDisclosure();
+          };
+          updateDisclosure();
+          row.append(disclosure, button);
+          item.append(row, children);
+        } else {
+          row.append(button);
+          item.append(row);
+        }
         list.append(item);
       }
       return list;
     }
     hierarchy.replaceChildren(branch(null));
+    hierarchy.scrollTo(scroll);
+    const selectionKey = JSON.stringify([scope, selected]);
+    if (selectionKey !== lastTreeSelection) {
+      lastTreeSelection = selectionKey;
+      const row = hierarchy.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(selected)}"]`);
+      if (row) {
+        const bounds = hierarchy.getBoundingClientRect();
+        const item = row.getBoundingClientRect();
+        if (item.top < bounds.top) hierarchy.scrollTop += item.top - bounds.top;
+        if (item.bottom > bounds.top + hierarchy.clientHeight) {
+          hierarchy.scrollTop += item.bottom - bounds.top - hierarchy.clientHeight;
+        }
+      }
+    }
+    if (focusedId) hierarchy.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
     const node = nodes().find(candidate => candidate.id === selected)!;
     const descendants = new Set(subtree(editingScene(), node.id).map(item => item.id));
     parent.replaceChildren(new Option('ルート', ''));
@@ -173,6 +241,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     element('assets-panel').hidden = playing;
     element<HTMLButtonElement>('sample').disabled = playing;
     status.textContent = playing ? 'WASD または矢印キーで移動' : project.name;
+    renderEditorUi();
     if (playing) canvas.focus({ preventScroll: true });
     else {
       view.attach(loaded);
@@ -199,6 +268,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     if (rebuild) load(validated, false);
     else {
       project = validated;
+      renderEditorUi();
       applyTransform(loaded.nodes.get(selected)!, nodes().find(node => node.id === selected)!.transform);
       renderPanels();
     }
@@ -313,6 +383,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     if (!event.persisted) {
       window.removeEventListener('keydown', shortcuts);
       view.detach();
+      editorUi?.dispose();
     }
   });
 

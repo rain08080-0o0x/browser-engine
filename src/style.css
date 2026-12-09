@@ -18,10 +18,8 @@ button:disabled, input:disabled { opacity: .55; }
 nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 nav button, nav label { margin: 0; }
 .file input { width: auto; max-width: 13rem; margin: 0 0 0 6px; }
-#hierarchy { width: min(200px, 24vw); }
 #hierarchy ul { list-style: none; margin: 0; padding-left: 12px; }
 #nodes > ul { padding: 0; }
-#hierarchy button { width: 100%; text-align: left; margin: 4px 0; overflow-wrap: anywhere; }
 button[aria-pressed="true"] { border-color: #ffb76f; background: #3c465a; }
 fieldset { border: 1px solid #526681; border-radius: 5px; margin: 0 0 10px; min-width: 0; }
 fieldset label { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
@@ -43,3 +41,17 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 .game-widget:is(button, img) { pointer-events: auto; }
 #diagnostics { padding: 12px 24px; border-top: 1px solid #35455d; }
 #script-log { max-height: 10rem; overflow: auto; overflow-wrap: anywhere; }
+
+#hierarchy { flex: 0 0 clamp(10rem, 22vw, 15rem); min-width: 0; height: 75vh; display: flex; flex-direction: column; }
+#hierarchy > :not(#nodes) { flex-shrink: 0; }
+#hierarchy > details { overflow-wrap: anywhere; }
+#nodes { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+#nodes ul { width: max-content; min-width: 100%; box-sizing: border-box; }
+#nodes ul ul { min-width: 0; border-left: 1px solid #526681; margin-left: 9px; padding-left: 9px; }
+.hierarchy-row { display: flex; align-items: center; min-width: max-content; gap: 4px; }
+#hierarchy .hierarchy-node { width: auto; flex: 1; min-width: max-content; margin: 2px 0; white-space: nowrap; text-align: left; }
+#hierarchy .hierarchy-node:first-child { margin-left: 24px; }
+#hierarchy .hierarchy-disclosure { margin: 0; width: 20px; padding: 0; text-align: center; background: transparent; border-color: transparent; }
+#inspector input[type="checkbox"] { width: auto; margin: 0 4px 0 0; padding: 0; }
+#editor-ui { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#editor-ui .game-widget { pointer-events: none; }
