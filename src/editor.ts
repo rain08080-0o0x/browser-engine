@@ -1,3 +1,4 @@
+import { renderComponents } from './inspector';
 import { archiveProject, parseArchive, readAsset } from './archive';
 import { saveWorkspace } from './storage';
 import type { AssetFiles } from './project';
@@ -127,7 +128,16 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     const apply = document.createElement('button');
     apply.textContent = '変形を適用';
     form.append(apply);
-    element('components').textContent = node.components.map(component => component.type).join(' · ');
+    renderComponents(element('components'), node, project.assets, startScene(project).activeCameraId,
+      (components, activate) => {
+        if (busy || view.dragging) return;
+        edit(draft => {
+          const scene = startScene(draft);
+          scene.nodes.find(item => item.id === node.id)!.components = components as typeof node.components;
+          if (activate) scene.activeCameraId = node.id;
+          return node.id;
+        });
+      });
     view.highlight(node.id);
     renderAssets();
   }
@@ -301,7 +311,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       const remove = document.createElement('button');
       remove.textContent = '素材を削除';
       remove.disabled = project.scenes.some(scene => scene.nodes.some(node =>
-        node.components.some(component => 'assetId' in component && component.assetId === asset.id)));
+        node.components.some(component => ('assetId' in component && component.assetId === asset.id) || ('textureId' in component && component.textureId === asset.id))));
       remove.onclick = () => {
         if (busy || view.dragging) return;
         edit(draft => {

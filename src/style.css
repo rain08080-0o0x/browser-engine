@@ -34,3 +34,5 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 #asset-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .asset-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .asset-item button { margin: 0; }
+#components textarea { box-sizing: border-box; width: 100%; margin: 8px 0; color: inherit; background: #111925; font: 12px monospace; }
+#components li { overflow-wrap: anywhere; }

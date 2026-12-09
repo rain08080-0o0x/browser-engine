@@ -9,10 +9,20 @@ const asset = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+const unit = z.number().min(0).max(1);
 const component = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('mesh'), primitive: z.enum(['box', 'ground', 'model']), assetId: id.optional() }).strict(),
-  z.object({ type: z.literal('camera') }).strict(),
-  z.object({ type: z.literal('light') }).strict(),
+  z.object({
+    type: z.literal('mesh'), primitive: z.enum(['box', 'ground', 'model']), assetId: id.optional(),
+    animation: z.object({ clip: z.string().min(1), loop: z.boolean(), speed: z.number().positive().max(10) }).strict().optional(),
+  }).strict(),
+  z.object({ type: z.literal('camera'), fov: z.number().min(1).max(175).optional(),
+    near: z.number().positive().optional(), far: z.number().positive().optional() }).strict(),
+  z.object({ type: z.literal('light'), kind: z.enum(['ambient', 'directional']).optional(),
+    color: color.optional(), intensity: z.number().min(0).max(10).optional(), shadows: z.boolean().optional() }).strict(),
+  z.object({ type: z.literal('material'), color: color.optional(), textureId: id.optional(),
+    roughness: unit.optional(), metallic: unit.optional(),
+    castShadows: z.boolean().optional(), receiveShadows: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('keyboardMovement'), speed: z.number().positive().max(20) }).strict(),
 ]);
 const node = z.object({
@@ -56,7 +66,13 @@ const schema = z.object({
     }
     scene.nodes.forEach((node, nodeIndex) => {
       for (const component of node.components) {
-        if (component.type === 'mesh' && component.primitive === 'model' &&
+        if (component.type === 'camera' && (component.near ?? 0.1) >= (component.far ?? 200)) {
+          invalid('カメラの遠クリップは近クリップより大きくしてください。', [...path, nodeIndex, 'components']);
+        }
+        if (component.type === 'material' && component.textureId && assets.get(component.textureId)?.kind !== 'image') {
+          invalid('画像素材がありません。', [...path, nodeIndex, 'components']);
+        }
+        if (component.type === 'mesh'  && component.primitive === 'model' &&
           (!component.assetId || assets.get(component.assetId)?.kind !== 'model')) {
           invalid('モデル素材がありません。', [...path, nodeIndex, 'components']);
         }
