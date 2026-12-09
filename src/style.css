@@ -6,7 +6,7 @@ h2 { margin-top: 0; font-size: 1.1rem; }
 #status { margin: 0; color: #bdd0e8; overflow-wrap: anywhere; white-space: pre-wrap; }
 main { display: flex; min-height: 75vh; }
 canvas { display: block; width: 0; flex: 1; min-height: 75vh; touch-action: none; }
-aside { padding: 20px; width: min(250px, 35vw); background: #1b293a; }
+aside { padding: 20px; background: #1b293a; }
 form, aside { box-sizing: border-box; }
 label, button { display: block; margin-bottom: 12px; }
 label input { box-sizing: border-box; width: 100%; margin-top: 4px; }
@@ -52,6 +52,14 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 #hierarchy .hierarchy-node { width: auto; flex: 1; min-width: max-content; margin: 2px 0; white-space: nowrap; text-align: left; }
 #hierarchy .hierarchy-node:first-child { margin-left: 24px; }
 #hierarchy .hierarchy-disclosure { margin: 0; width: 20px; padding: 0; text-align: center; background: transparent; border-color: transparent; }
+#inspector {
+  flex: 0 0 min(17rem, 35vw);
+  min-width: 0;
+  height: 75vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
 #inspector input[type="checkbox"] { width: auto; margin: 0 4px 0 0; padding: 0; }
 #editor-ui { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 #editor-ui .game-widget { pointer-events: none; }
