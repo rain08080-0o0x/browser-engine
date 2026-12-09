@@ -46,10 +46,12 @@
         <h2>インスペクター</h2>
         <label>親オブジェクト <select id="parent"></select></label>
         <div class="tools" id="gizmo-tools" aria-label="ギズモ">
+          <button data-mode="hand" title="手のひら (Q)">手のひら</button>
           <button data-mode="position">移動</button>
           <button data-mode="rotation">回転</button>
           <button data-mode="scale">拡縮</button>
         </div>
+        <button id="focus-selection" title="選択へフォーカス (F)">選択へフォーカス</button>
         <form id="transform"></form>
         <div id="components"></div>
       </aside>

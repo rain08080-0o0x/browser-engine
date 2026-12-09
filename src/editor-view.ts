@@ -1,14 +1,15 @@
+import '@babylonjs/core/Culling/ray';
 import { GizmoManager } from '@babylonjs/core/Gizmos/gizmoManager';
 import type { Transform } from './project';
 import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
-import { ArcRotateCameraPointersInput } from '@babylonjs/core/Cameras/Inputs/arcRotateCameraPointersInput';
+import { attachNavigation } from './editor-navigation';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
 import type { createRuntime } from './runtime';
 
 type LoadedScene = ReturnType<ReturnType<typeof createRuntime>['load']>;
 
-type Mode = 'position' | 'rotation' | 'scale';
+type Mode = 'hand' | 'position' | 'rotation' | 'scale';
 
 export function createEditorView(
   canvas: HTMLCanvasElement, select: (id: string) => void,
@@ -19,9 +20,11 @@ export function createEditorView(
   let gizmos: GizmoManager | undefined;
   let mode: Mode = 'position';
   let dragging = false;
+  let navigation: ReturnType<typeof attachNavigation> | undefined;
   let selected: string | undefined;
   function configure() {
     if (!gizmos) return;
+    navigation?.setHand(mode === 'hand');
     gizmos.positionGizmoEnabled = mode === 'position';
     gizmos.rotationGizmoEnabled = mode === 'rotation';
     gizmos.scaleGizmoEnabled = mode === 'scale';
@@ -29,24 +32,35 @@ export function createEditorView(
   }
   return {
     get dragging() { return dragging; },
+    get navigating() { return navigation?.active ?? false; },
+    focusSelection() {
+      const node = selected && scene?.nodes.get(selected);
+      if (!camera || !node || dragging || navigation?.active) return;
+      node.computeWorldMatrix(true);
+      const meshes = node.getChildMeshes().filter(mesh => mesh.getTotalVertices() > 0);
+      const bounds = meshes.length ? node.getHierarchyBoundingVectors(true) : undefined;
+      camera.target.copyFrom(bounds ? bounds.min.add(bounds.max).scale(0.5) : node.getAbsolutePosition());
+      const radius = bounds ? Vector3.Distance(bounds.min, bounds.max) / 2 : 1;
+      const vertical = camera.fov / 2;
+      const horizontal = Math.atan(Math.tan(vertical) * canvas.clientWidth / Math.max(1, canvas.clientHeight));
+      camera.radius = Math.max(0.25, Math.min(500, radius * 1.15 / Math.sin(Math.max(0.01, Math.min(vertical, horizontal)))));
+    },
     setMode(next: Mode) { mode = next; configure(); },
     detach() {
       dragging = false;
       gizmos?.dispose();
       gizmos = undefined;
-      camera?.detachControl();
+      navigation?.dispose();
+      navigation = undefined;
     },
     attach(loaded: LoadedScene) {
       const saved = camera && { alpha: camera.alpha, beta: camera.beta, radius: camera.radius, target: camera.target.clone() };
       scene = loaded;
       camera = new ArcRotateCamera('editor-camera', saved?.alpha ?? -Math.PI / 2,
         saved?.beta ?? Math.PI / 3, saved?.radius ?? 13, saved?.target ?? Vector3.Zero(), loaded.scene);
-      camera.lowerRadiusLimit = 2;
-      camera.upperRadiusLimit = 100;
-      const pointerInput = camera.inputs.attached.pointers;
-      if (pointerInput instanceof ArcRotateCameraPointersInput) pointerInput.buttons = [1, 2];
-      camera.attachControl(canvas, false);
-      canvas.oncontextmenu = event => event.preventDefault();
+      camera.lowerRadiusLimit = 0.1;
+      camera.upperRadiusLimit = 500;
+      navigation = attachNavigation(canvas, camera, () => dragging);
       loaded.scene.activeCamera = camera;
       gizmos = new GizmoManager(loaded.scene);
       gizmos.usePointerToAttachGizmos = false;
@@ -74,7 +88,7 @@ export function createEditorView(
       configure();
       loaded.scene.onPointerObservable.add(info => {
         const id = info.pickInfo?.pickedMesh?.metadata?.nodeId;
-        if (!dragging && typeof id === 'string') select(id);
+        if (!dragging && !navigation?.active && info.event.button === 0 && typeof id === 'string') select(id);
       }, PointerEventTypes.POINTERPICK);
     },
     highlight(id: string) {

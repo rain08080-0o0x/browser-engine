@@ -62,6 +62,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   const redo = element<HTMLButtonElement>('redo');
   const parent = element<HTMLSelectElement>('parent');
   const deleteButton = element<HTMLButtonElement>('delete');
+  element('focus-selection').onclick = () => view.focusSelection();
   const modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mode]'));
   const refreshHistory = () => {
     undo.disabled = playing || !history.canUndo;
@@ -289,7 +290,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       load(project, false);
       return;
     }
-    if (playing || busy || view.dragging || (target instanceof HTMLElement &&
+    if (playing || busy || view.dragging || view.navigating || (target instanceof HTMLElement &&
       (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)))) return;
     if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ') {
       event.preventDefault();
@@ -298,8 +299,13 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       event.preventDefault();
       redo.click();
     } else if (!event.altKey && !event.ctrlKey && !event.metaKey) {
-      const index = ['KeyW', 'KeyE', 'KeyR'].indexOf(event.code);
-      if (index !== -1) modeButtons[index].click();
+      if (event.code === 'KeyF') {
+        event.preventDefault();
+        view.focusSelection();
+      } else {
+        const mode = ({ KeyQ: 'hand', KeyW: 'position', KeyE: 'rotation', KeyR: 'scale' } as Record<string, string>)[event.code];
+        if (mode) modeButtons.find(button => button.dataset.mode === mode)?.click();
+      }
     }
   }
   window.addEventListener('keydown', shortcuts);
