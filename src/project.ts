@@ -11,13 +11,13 @@ const component = z.discriminatedUnion('type', [
 const node = z.object({
   id,
   name: z.string().min(1),
-  parentId: z.null(),
+  parentId: id.nullable(),
   transform: z.object({
     position: vec3,
     rotation: vec3,
     scale: vec3.refine(values => values.every(value => value > 0)),
   }).strict(),
-  components: z.array(component).min(1),
+  components: z.array(component),
 }).strict();
 
 const schema = z.object({
@@ -28,23 +28,49 @@ const schema = z.object({
   assets: z.tuple([]),
   scenes: z.array(z.object({
     id, name: z.string().min(1), activeCameraId: id, nodes: z.array(node).max(500),
-  }).strict()).length(1),
+  }).strict()).min(1).max(100),
 }).strict().superRefine((project, context) => {
-  const scene = project.scenes[0];
-  const invalid = (message: string) => context.addIssue({ code: 'custom', message });
-  if (scene.id !== project.startSceneId) invalid('開始シーンが存在しません。');
-  if (new Set(scene.nodes.map(item => item.id)).size !== scene.nodes.length) invalid('ノードIDが重複しています。');
-  if (!scene.nodes.some(item => item.id === scene.activeCameraId && item.components.some(c => c.type === 'camera'))) {
-    invalid('有効なカメラがありません。');
+  const invalid = (message: string, path: (string | number)[]) =>
+    context.addIssue({ code: 'custom', message, path });
+  if (!project.scenes.some(scene => scene.id === project.startSceneId)) {
+    invalid('開始シーンが存在しません。', ['startSceneId']);
   }
-  const movable = scene.nodes.filter(item => item.components.some(c => c.type === 'keyboardMovement'));
-  if (movable.length !== 1 || !movable[0].components.some(c => c.type === 'mesh' && c.primitive === 'box')) {
-    invalid('操作対象の箱を1つ指定してください。');
+  if (new Set(project.scenes.map(scene => scene.id)).size !== project.scenes.length) {
+    invalid('シーンIDが重複しています。', ['scenes']);
   }
+  project.scenes.forEach((scene, index) => {
+    const path = ['scenes', index, 'nodes'];
+    const nodes = new Map(scene.nodes.map(node => [node.id, node]));
+    if (nodes.size !== scene.nodes.length) invalid('ノードIDが重複しています。', path);
+    if (!nodes.get(scene.activeCameraId)?.components.some(c => c.type === 'camera')) {
+      invalid('有効なカメラがありません。', ['scenes', index, 'activeCameraId']);
+    }
+    scene.nodes.forEach((node, nodeIndex) => {
+      const seen = new Set([node.id]);
+      let parent = node.parentId;
+      while (parent !== null) {
+        const ancestor = nodes.get(parent);
+        if (!ancestor || seen.has(parent)) {
+          invalid('親が存在しないか、親子関係が循環しています。', [...path, nodeIndex, 'parentId']);
+          break;
+        }
+        seen.add(parent);
+        parent = ancestor.parentId;
+      }
+      if (new Set(node.components.map(c => c.type)).size !== node.components.length) {
+        invalid('コンポーネントが重複しています。', [...path, nodeIndex, 'components']);
+      }
+    });
+  });
 });
 
 export type Project = z.infer<typeof schema>;
+export type SceneData = Project['scenes'][number];
+export type SceneNode = SceneData['nodes'][number];
+export type Transform = SceneNode['transform'];
 export const parseProject = (value: unknown): Project => schema.parse(value);
-export const movableNode = (project: Project) => project.scenes[0].nodes.find(
+export const startScene = (project: Project): SceneData =>
+  project.scenes.find(scene => scene.id === project.startSceneId)!;
+export const movableNode = (project: Project) => startScene(project).nodes.find(
   item => item.components.some(c => c.type === 'keyboardMovement'),
 )!;
