@@ -82,3 +82,7 @@ function onUpdate(dt) {
 GitHub Actionsがエディタのコミットに対応するElectronテンプレートをビルドして、GitHub Pagesで配信します。プロジェクトと素材はブラウザ内でテンプレートに結合します。出力対象はボタンを押した時点の内容です。テンプレート取得中は進捗が表示され、中止した場合は出力ボタンからやり直せます。
 
 ローカルで同じ出力経路を検証する場合は `npm run build`、`node scripts/package-win.mjs --template`、`node scripts/publish-template.mjs` の順に実行し、`npx vite preview` で配信します。素材付きプロジェクトのCLI梱包も引き続き利用できます。
+
+## タスク11・12 — サンプルと検証
+
+「サンプルを開く」から『島のビーコン』を制作・再生できます。遊び方、編集、Windows配布手順は [サンプルガイド](docs/island-beacon.md)、残っている受入検証と改善項目は [残タスク](docs/backlog.md) を参照してください。

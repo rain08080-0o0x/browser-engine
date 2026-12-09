@@ -159,7 +159,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       nextSceneId = undefined;
       try {
         const next = load(projectData, true, assetFiles, target);
-        canvas.focus();
+        canvas.focus({ preventScroll: true });
         startAudio();
         void next.ready.catch(error => { console.error('Scene asset load failed', error); });
       } catch (error) { console.error('Scene transition failed', error); }

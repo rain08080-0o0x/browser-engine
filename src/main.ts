@@ -26,8 +26,8 @@ async function start() {
   if (player) {
     await runtime.load(project, true, files).ready;
     status.textContent = 'WASD または矢印キーで箱を操作';
-    canvas.focus();
-    canvas.addEventListener('pointerdown', () => canvas.focus());
+    canvas.focus({ preventScroll: true });
+    canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }));
   } else {
     let saved;
     try { saved = await restoreWorkspace(); }

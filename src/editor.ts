@@ -172,7 +172,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     element('assets-panel').hidden = playing;
     element<HTMLButtonElement>('sample').disabled = playing;
     status.textContent = playing ? 'WASD または矢印キーで移動' : project.name;
-    if (playing) canvas.focus();
+    if (playing) canvas.focus({ preventScroll: true });
     else {
       view.attach(loaded);
       renderPanels();

@@ -20,9 +20,18 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run package:win
+      - run: node scripts/package-sample.mjs
+      - run: npm run package:win -- out/IslandBeacon-project.zip
+      - name: Verify extracted player on Windows
+        shell: pwsh
+        run: |
+          $game = Join-Path $env:RUNNER_TEMP '島のビーコン Windows x64'
+          Expand-Archive -LiteralPath out/BrowserEngineDemo-win-x64.zip -DestinationPath $game
+          node scripts/smoke-island.mjs --player (Join-Path $game 'BrowserEngineDemo.exe')
       - uses: actions/upload-artifact@v4
         with:
           name: BrowserEngineDemo-win-x64
-          path: out/BrowserEngineDemo-win-x64.zip
+          path: |
+            out/BrowserEngineDemo-win-x64.zip
+            out/IslandBeacon-project.zip
           if-no-files-found: error
