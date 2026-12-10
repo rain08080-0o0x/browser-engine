@@ -42,10 +42,25 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 #diagnostics { padding: 12px 24px; border-top: 1px solid #35455d; }
 #script-log { max-height: 10rem; overflow: auto; overflow-wrap: anywhere; }
 
-#hierarchy { flex: 0 0 clamp(10rem, 22vw, 15rem); min-width: 0; height: 75vh; display: flex; flex-direction: column; }
+#hierarchy {
+  flex: 0 0 clamp(10rem, 22vw, 15rem);
+  min-width: 0;
+  height: 75vh;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px solid #526681;
+}
+#hierarchy-title {
+  margin: -12px -12px 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #526681;
+  background: #2b3c52;
+  font-size: 1rem;
+}
 #hierarchy > :not(#nodes) { flex-shrink: 0; }
 #hierarchy > details { overflow-wrap: anywhere; }
-#nodes { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+#nodes { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid #35455d; background: #162131; }
 #nodes ul { width: max-content; min-width: 100%; box-sizing: border-box; }
 #nodes ul ul { min-width: 0; border-left: 1px solid #526681; margin-left: 9px; padding-left: 9px; }
 .hierarchy-row { display: flex; align-items: center; min-width: max-content; gap: 4px; }
