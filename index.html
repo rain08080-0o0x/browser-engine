@@ -47,12 +47,21 @@
       <aside id="inspector" hidden>
         <h2>インスペクター</h2>
         <label>親オブジェクト <select id="parent"></select></label>
-        <div class="tools" id="gizmo-tools" aria-label="ギズモ">
-          <button data-mode="hand" title="手のひら (Q)">手のひら</button>
-          <button data-mode="position">移動</button>
-          <button data-mode="rotation">回転</button>
-          <button data-mode="scale">拡縮</button>
+        <div class="tools" id="gizmo-tools" aria-label="3Dビューの操作ツール">
+          <button data-mode="hand" title="手のひら (Q) — 3Dビューを平行移動">手のひら</button>
+          <button data-mode="position" title="移動 (W) — 矢印をドラッグして位置を変える">移動</button>
+          <button data-mode="rotation" title="回転 (E) — リングをドラッグして向きを変える">回転</button>
+          <button data-mode="scale" title="拡縮 (R) — ハンドルをドラッグして大きさを変える">拡縮</button>
         </div>
+        <details class="transform-tool-help">
+          <summary>ツールの使い方</summary>
+          <ul>
+            <li>手のひら (Q)：3Dビューをドラッグして視点を平行移動。</li>
+            <li>移動 (W)：矢印をドラッグして選択物を移動。</li>
+            <li>回転 (E)：リングをドラッグして選択物を回転。</li>
+            <li>拡縮 (R)：ハンドルをドラッグして選択物の大きさを変更。</li>
+          </ul>
+        </details>
         <button id="focus-selection" title="選択へフォーカス (F)">選択へフォーカス</button>
         <label><input id="show-frustum" type="checkbox" checked> 選択カメラの範囲</label>
         <label><input id="show-editor-ui" type="checkbox" checked> ゲームUIをプレビュー</label>

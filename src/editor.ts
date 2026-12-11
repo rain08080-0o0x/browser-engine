@@ -1,3 +1,4 @@
+import { enableTransformInput } from './transform-input';
 import { enableHierarchyDrag } from './hierarchy-drag';
 import { createGameUi } from './game-ui';
 import { renderComponents } from './inspector';
@@ -191,12 +192,20 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     element('scene-id').textContent = editingSceneId;
     deleteButton.disabled = descendants.has(editingScene().activeCameraId);
     deleteButton.title = deleteButton.disabled ? '有効なカメラは削除できません。' : '';
-    form.replaceChildren();
+    const transform = document.createElement('fieldset');
+    transform.className = 'transform-fields';
+    const legend = document.createElement('legend');
+    legend.textContent = 'Transform';
+    transform.append(legend);
     for (const [key, title] of fields) {
-      const group = document.createElement('fieldset');
-      const legend = document.createElement('legend');
-      legend.textContent = title;
-      group.append(legend);
+      const row = document.createElement('div');
+      row.className = 'transform-row';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', title);
+      const name = document.createElement('span');
+      name.className = 'transform-row-name';
+      name.textContent = title;
+      row.append(name);
       for (const [index, axis] of ['X', 'Y', 'Z'].entries()) {
         const label = document.createElement('label');
         label.textContent = axis;
@@ -205,16 +214,22 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
         input.type = 'number';
         input.step = 'any';
         input.required = true;
+        input.setAttribute('aria-label', `${title} ${axis}`);
+        input.title = '横にドラッグ、またはダブルクリックで入力';
         if (key === 'scale') input.min = '0.001';
         input.value = String(node.transform[key][index]);
+        enableTransformInput(input, key === 'rotation' ? 1 : key === 'scale' ? 0.01 : 0.05,
+          () => form.requestSubmit());
         label.append(input);
-        group.append(label);
+        row.append(label);
       }
-      form.append(group);
+      transform.append(row);
     }
-    const apply = document.createElement('button');
-    apply.textContent = '変形を適用';
-    form.append(apply);
+    const hint = document.createElement('small');
+    hint.className = 'transform-hint';
+    hint.textContent = '横ドラッグで調整。ダブルクリックまたはEnterで数値入力。';
+    transform.append(hint);
+    form.replaceChildren(transform);
     renderComponents(element('components'), node, project.assets, editingScene().activeCameraId,
       (components, activate) => {
         if (busy || view.dragging) return;
