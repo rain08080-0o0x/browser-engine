@@ -51,3 +51,38 @@ export function addNode(scene: SceneData, kind: 'empty' | 'box' | 'ground' | 'ca
   scene.nodes.push(node);
   return node.id;
 }
+
+export type HierarchyDrop =
+  | { kind: 'root' }
+  | { kind: 'before' | 'inside' | 'after'; targetId: string };
+
+function hierarchyDestination(scene: SceneData, id: string, drop: HierarchyDrop) {
+  const node = scene.nodes.find(item => item.id === id);
+  const target = drop.kind === 'root' ? undefined : scene.nodes.find(item => item.id === drop.targetId);
+  if (!node || (drop.kind !== 'root' && !target)) return;
+  const parentId = drop.kind === 'inside' ? target!.id : target?.parentId ?? null;
+  if (target && subtree(scene, id).some(item => item.id === target.id)) return;
+  if (parentId !== null && node.components.some(component => component.type === 'collider')) return;
+  return { node, target, parentId };
+}
+
+export function canMoveHierarchyNode(scene: SceneData, id: string, drop: HierarchyDrop): boolean {
+  return hierarchyDestination(scene, id, drop) !== undefined;
+}
+
+export function moveHierarchyNode(scene: SceneData, id: string, drop: HierarchyDrop): boolean {
+  const destination = hierarchyDestination(scene, id, drop);
+  if (!destination) return false;
+  const { node, target, parentId } = destination;
+  const next = scene.nodes.filter(item => item.id !== id);
+  const anchor = target ? next.indexOf(target) : -1;
+  if (drop.kind === 'before' || drop.kind === 'after') {
+    next.splice(anchor + Number(drop.kind === 'after'), 0, node);
+  } else {
+    const lastSibling = next.reduce((last, item, index) => item.parentId === parentId ? index : last, -1);
+    next.splice(lastSibling >= 0 ? lastSibling + 1 : next.length, 0, node);
+  }
+  node.parentId = parentId;
+  scene.nodes = next;
+  return true;
+}

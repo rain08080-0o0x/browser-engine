@@ -1,10 +1,11 @@
+import { enableHierarchyDrag } from './hierarchy-drag';
 import { createGameUi } from './game-ui';
 import { renderComponents } from './inspector';
 import { archiveProject, parseArchive, readAsset } from './archive';
 import { saveWorkspace } from './storage';
 import type { AssetFiles } from './project';
 import { createHistory } from './history';
-import { addNode, duplicateSubtree, subtree } from './scene-edit';
+import { addNode, canMoveHierarchyNode, duplicateSubtree, moveHierarchyNode, subtree } from './scene-edit';
 import { parseProject, startScene, type Project, type Transform } from './project';
 import { applyTransform } from './scene';
 import { createEditorView } from './editor-view';
@@ -88,6 +89,15 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   let loaded: ReturnType<typeof runtime.load>;
   const nodes = () => editingScene().nodes;
 
+  const resetHierarchyDrag = enableHierarchyDrag(element('nodes'), element('hierarchy-root-drop'),
+    () => !playing && !busy && !view.dragging,
+    (id, drop) => !playing && !busy && !view.dragging && canMoveHierarchyNode(editingScene(), id, drop),
+    (id, drop) => edit(next => {
+      moveHierarchyNode(editingScene(next), id, drop);
+      return id;
+    }),
+  );
+
   function select(id: string) {
     if (view.dragging || busy) return;
     selected = id;
@@ -120,6 +130,8 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
         const button = document.createElement('button');
         const row = document.createElement('div');
         row.className = 'hierarchy-row';
+        row.dataset.nodeId = node.id;
+        button.draggable = true;
         button.className = 'hierarchy-node';
         button.dataset.nodeId = node.id;
         button.textContent = node.name;
@@ -152,12 +164,13 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       }
       return list;
     }
+    resetHierarchyDrag();
     hierarchy.replaceChildren(branch(null));
     hierarchy.scrollTo(scroll);
     const selectionKey = JSON.stringify([scope, selected]);
     if (selectionKey !== lastTreeSelection) {
       lastTreeSelection = selectionKey;
-      const row = hierarchy.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(selected)}"]`);
+      const row = hierarchy.querySelector<HTMLElement>(`.hierarchy-node[data-node-id="${CSS.escape(selected)}"]`);
       if (row) {
         const bounds = hierarchy.getBoundingClientRect();
         const item = row.getBoundingClientRect();
@@ -167,7 +180,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
         }
       }
     }
-    if (focusedId) hierarchy.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
+    if (focusedId) hierarchy.querySelector<HTMLElement>(`.hierarchy-node[data-node-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
     const node = nodes().find(candidate => candidate.id === selected)!;
     const descendants = new Set(subtree(editingScene(), node.id).map(item => item.id));
     parent.replaceChildren(new Option('ルート', ''));
@@ -217,6 +230,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   }
 
   function load(next: Project, nextPlaying: boolean) {
+    resetHierarchyDrag();
     view.detach();
     loaded = runtime.load(next, nextPlaying, files, nextPlaying ? next.startSceneId : editingScene(next).id);
     const scene = loaded;
