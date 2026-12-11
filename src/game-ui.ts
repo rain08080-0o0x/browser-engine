@@ -5,7 +5,9 @@ export function createGameUi(
   dispatch?: (actions: readonly GameAction[]) => void, onAction?: (id: string) => void,
 ) {
   const urls = new Map<string, string>();
-  const sounds = new Set<HTMLAudioElement>();
+  const sounds = new Map<HTMLAudioElement, string | undefined>();
+  const audioNodes = new Set(data.nodes.filter(node => node.components.some(component => component.type === 'audio'))
+    .map(node => node.id));
   const widgets = new Map<string, HTMLElement>();
   const labels = new Map<HTMLElement, string>();
   const fragment = document.createDocumentFragment();
@@ -18,7 +20,7 @@ export function createGameUi(
     urls.set(id, url);
     return url;
   }
-  function play(id: string, volume = 1, loop = false) {
+  function play(id: string, volume = 1, loop = false, owner?: string) {
     const url = assetUrl(id);
     if (!url) return;
     if (sounds.size >= 32) return;
@@ -26,7 +28,7 @@ export function createGameUi(
     audio.volume = volume;
     audio.loop = loop;
     audio.onended = () => { sounds.delete(audio); };
-    sounds.add(audio);
+    sounds.set(audio, owner);
     void audio.play().catch(() => { sounds.delete(audio); });
   }
   type Widget = { id: string; kind: 'text' | 'button' | 'image'; text: string; left: number; top: number; assetId?: string };
@@ -71,7 +73,7 @@ export function createGameUi(
     startAudio() {
       for (const node of data.nodes) {
         const audio = node.components.find(entry => entry.type === 'audio');
-        if (audio) play(audio.assetId, audio.volume, audio.loop);
+        if (audio && audioNodes.has(node.id)) play(audio.assetId, audio.volume, audio.loop, node.id);
       }
     },
     renderScore(value: number) {
@@ -88,15 +90,31 @@ export function createGameUi(
         widget.textContent = text;
       }
     },
+    removeNode(id: string) {
+      audioNodes.delete(id);
+      const widget = widgets.get(id);
+      if (widget) {
+        labels.delete(widget);
+        widgets.delete(id);
+        widget.remove();
+      }
+      for (const [sound, owner] of sounds) {
+        if (owner !== id) continue;
+        sound.pause();
+        sound.removeAttribute('src');
+        sound.load();
+        sounds.delete(sound);
+      }
+    },
     play,
     setPaused(paused: boolean) {
-      for (const sound of sounds) {
+      for (const sound of sounds.keys()) {
         if (paused) sound.pause();
         else void sound.play().catch(() => {});
       }
     },
     dispose() {
-      for (const sound of sounds) { sound.pause(); sound.removeAttribute('src'); sound.load(); }
+      for (const sound of sounds.keys()) { sound.pause(); sound.removeAttribute('src'); sound.load(); }
       sounds.clear();
       for (const url of urls.values()) URL.revokeObjectURL(url);
       overlay.replaceChildren();

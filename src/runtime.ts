@@ -1,3 +1,5 @@
+import { subtree } from './scene-edit';
+import type { SceneData, SceneNode } from './project';
 import { createScriptHost, type ScriptCommand, type ScriptPayload } from './script-host';
 import { createGameUi } from './game-ui';
 import type { GameAction } from './project';
@@ -26,6 +28,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   let score = 0;
   let nextSceneId: string | undefined;
   let projectData: Project | undefined;
+  let sceneData: SceneData | undefined;
   let assetFiles: AssetFiles = {};
   const diagnostics = document.getElementById('script-log')!;
   const scripts = new Map<string, ReturnType<typeof createScriptHost>>();
@@ -92,6 +95,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   function payload(id: string, argument?: string | number): ScriptPayload {
     const nodes = current?.nodes;
     return {
+      objectId: id,
       position: nodes?.get(id)?.position.asArray() ?? [0, 0, 0],
       positions: nodes ? Array.from(nodes, ([nodeId, node]) => [nodeId, node.position.asArray()]) : [],
       keys: [...keys],
@@ -104,8 +108,98 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     scripts.clear();
   }
 
+  function startScript(node: SceneNode, spawned = false) {
+    const definition = node.components.find(component => component.type === 'script');
+    if (!definition) return;
+    if (scripts.size >= 16) {
+      report(`${node.name}: 1シーンで実行できるスクリプトは16個です。`);
+      return;
+    }
+    const owner = current;
+    try {
+      const wasm = definition.language === 'cpp' || definition.language === 'csharp';
+      const asset = wasm ? projectData?.assets.find(item => item.id === definition.assetId) : undefined;
+      const source = wasm ? (asset && assetFiles[asset.sha256]) : definition.source;
+      if (source === undefined) throw new Error('WebAssembly素材が見つかりません。');
+      const script = createScriptHost(source, definition.properties,
+        command => { if (current === owner) applyScript(node.id, command); },
+        message => {
+          if (current !== owner) return;
+          velocities.delete(node.id);
+          report(`${node.name}: ${message}`);
+        });
+      scripts.set(node.id, script);
+      if (spawned) script.event('onSpawn', () => payload(node.id, node.id));
+      script.event('onStart', () => payload(node.id));
+    } catch (error) { report(`${node.name}: ${String(error)}`); }
+  }
+
+  function destroy(id: string, notify = true) {
+    if (!current) return;
+    const target = current.nodes.get(id);
+    if (!target) return;
+    if (current.scene.activeCamera?.isDescendantOf(target)) {
+      report('使用中のカメラを含むオブジェクトは削除できません。');
+      return;
+    }
+    const removed = Array.from(current.nodes).filter(([, node]) => node === target || node.isDescendantOf(target));
+    for (const [nodeId] of removed) {
+      scripts.get(nodeId)?.dispose(payload(nodeId, nodeId), notify);
+      scripts.delete(nodeId);
+      velocities.delete(nodeId);
+      ui?.removeNode(nodeId);
+    }
+    for (const [nodeId] of removed.reverse()) current.remove(nodeId);
+  }
+
+  function spawn(command: Extract<ScriptCommand, { type: 'spawn' }>) {
+    const owner = current;
+    if (!owner || !sceneData) return;
+    const template = sceneData.nodes.find(node => node.id === command.templateId);
+    if (!template) { report(`生成元が見つかりません: ${command.templateId}`); return; }
+    const branch = subtree(sceneData, template.id);
+    if (branch.some(node => node.components.some(component =>
+      component.type === 'camera' || component.type === 'ui' || component.type === 'audio'))) {
+      report('カメラ、UI、音声コンポーネントを含むオブジェクトは生成元にできません。');
+      return;
+    }
+    if (owner.nodes.size + branch.length > 500) { report('オブジェクトの上限は500個です。'); return; }
+    const ids = new Map(branch.map((node, index) => [
+      node.id, node === template ? command.id : `${command.id}:${index}`,
+    ]));
+    if ([...ids.values()].some(id => owner.nodes.has(id))) { report('生成するIDが重複しています。'); return; }
+    const instances = branch.map(node => ({
+      ...node,
+      id: ids.get(node.id)!,
+      parentId: node === template ? null : ids.get(node.parentId!)!,
+      transform: node === template ? command.transform : node.transform,
+    }));
+    const added: string[] = [];
+    try {
+      for (const node of instances) {
+        const ready = owner.add(node);
+        added.push(node.id);
+        void ready.catch(error => {
+          if (current === owner && owner.nodes.has(node.id)) {
+            report(`生成したモデルの読み込みに失敗しました: ${String(error)}`);
+            destroy(command.id);
+          }
+        });
+      }
+      for (const node of instances) {
+        if (node.parentId !== null) owner.nodes.get(node.id)!.parent = owner.nodes.get(node.parentId)!;
+      }
+      for (const node of instances) startScript(node, true);
+    } catch (error) {
+      for (const id of added.reverse()) owner.remove(id);
+      report(`オブジェクトを生成できません: ${String(error)}`);
+    }
+  }
+
   function applyScript(id: string, command: ScriptCommand) {
     switch (command.type) {
+      case 'spawn': spawn(command); break;
+      case 'destroy': destroy(command.id); break;
       case 'velocity':
         if (!document.hidden && document.activeElement === canvas) {
           velocities.set(id, new Vector3(command.x, 0, command.z));
@@ -137,6 +231,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     accumulator = 0;
     nextSceneId = undefined;
     projectData = project;
+    sceneData = source;
     assetFiles = files;
     closeScripts();
     current?.dispose();
@@ -156,21 +251,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       });
       diagnostics.replaceChildren();
       document.getElementById('diagnostics')!.hidden = true;
-      for (const node of source.nodes) {
-        const definition = node.components.find(component => component.type === 'script');
-        if (!definition) continue;
-        if (scripts.size >= 16) { report('1シーンで実行できるスクリプトは16個です。'); break; }
-        try {
-          const wasm = definition.language === 'cpp' || definition.language === 'csharp';
-          const asset = wasm ? project.assets.find(item => item.id === definition.assetId) : undefined;
-          const source = wasm ? (asset && files[asset.sha256]) : definition.source;
-          if (source === undefined) throw new Error('WebAssembly素材が見つかりません。');
-          const script = createScriptHost(source, definition.properties,
-            command => applyScript(node.id, command), message => { velocities.delete(node.id); report(`${node.name}: ${message}`); });
-          scripts.set(node.id, script);
-          script.event('onStart', () => payload(node.id));
-        } catch (error) { report(`${node.name}: ${String(error)}`); }
-      }
+      for (const node of source.nodes) startScript(node);
       ui.mount(score);
     }
     return next;

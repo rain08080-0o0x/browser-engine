@@ -19,7 +19,7 @@ C#の選択肢でも同じWasm ABIを使います。C#ツールチェーンが�
 ## Wasm ABI
 
 - モジュールの上限は4 MiB。ゲストがメモリを使う場合、`env.memory` をインポートします。最初は2ページ、最大64ページです。独自メモリとWASIのインポートは使えません。
-- `onStart()`、`onUpdate(f64 seconds)`、`onTriggerEnter()`、`onAction()`、`onDestroy()` のうち使う関数を同名でエクスポートします。トリガーの相手IDとUIのアクションIDは `event_text` で取得します。
+- `onSpawn()`、`onStart()`、`onUpdate(f64 seconds)`、`onTriggerEnter()`、`onAction()`、`onDestroy()` のうち使う関数を同名でエクスポートします。トリガーの相手IDとUIのアクションIDは `event_text` で取得します。
 - 以下のホスト関数は `engine` モジュールからインポートします。ポインターと長さは `i32`、文字列はUTF-8です。
 
 | 関数 | 引数と結果 |
@@ -28,6 +28,9 @@ C#の選択肢でも同じWasm ABIを使います。C#ツールチェーンが�
 | `move` | `(f64 x, f64 y, f64 z)`。相対移動 |
 | `log`、`play_sound`、`load_scene` | `(i32 ptr, i32 len)`。文字列、素材ID、シーンID |
 | `set_text` | `(i32 idPtr, i32 idLen, i32 textPtr, i32 textLen)` |
+| `object_id` | `(i32 outPtr, i32 capacity) -> i32`。自分のIDを書き出す。 |
+| `spawn` | `(i32 templatePtr, i32 templateLen, f64 px, f64 py, f64 pz, f64 rx, f64 ry, f64 rz, f64 sx, f64 sy, f64 sz, i32 outPtr, i32 capacity) -> i32`。生成予定のIDを書き出す。Transformは位置・回転（度）・拡縮の順。 |
+| `destroy` | `(i32 idPtr, i32 idLen)`。IDのオブジェクトを削除。長さ0なら自身を削除。 |
 | `object_position` | `(i32 idPtr, i32 idLen, i32 axis) -> f64`。現在のシーンのローカル座標。対象や軸が不正な場合はNaN。 |
 | `set_object_position`、`move_object` | `(i32 idPtr, i32 idLen, f64 x, f64 y, f64 z)`。対象のローカル座標を設定、または指定量を加算。 |
 | `position` | `(i32 axis) -> f64`。0、1、2でXYZ |

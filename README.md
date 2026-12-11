@@ -113,3 +113,43 @@ function onStart() {
 `getPosition` はコールバック開始時点の `[x, y, z]` のコピーを返します。`setPosition` は指定座標へ、`moveObject(id, dx, dy, dz)` は現在の位置から指定した差分だけ移動します。書き込みはコールバック後に適用され、同じコールバック内で読み直しても値は変わりません。
 
 対象は現在のシーンのIDで、座標はインスペクターのTransformと同じローカル座標です。親がない場合はワールド座標と同じです。存在しないIDの読み取りは `null`、書き込みは無視します。直接座標を書き換えるAPIなので、移動経路の衝突判定は行いません。再生を停止すると編集時の座標へ戻ります。
+
+### 再生中にオブジェクトを生成・削除する
+
+シーン内でひな形にするオブジェクトを作り、インスペクターの「オブジェクトID」をコピーします。生成する側の公開変数 `templateId` にそのIDを入れます。
+
+```js
+let createdId;
+
+function onStart() {
+  createdId = api.spawn(properties.templateId, {
+    position: [0, 1, 3],
+    rotation: [0, 90, 0],
+    scale: [1, 1, 1],
+  });
+}
+
+function onUpdate() {
+  if (createdId && api.isPressed("KeyX")) {
+    api.destroy(createdId);
+    createdId = null;
+  }
+}
+```
+
+`spawn` はひな形とその子を複製し、指定したTransformを複製のルートに適用します。回転は度数。子は元のローカル座標を引き継ぎます。ひな形は現在のシーンに保存されているオブジェクトで、カメラ・UI・音声コンポーネントを含められません。戻り値は生成予定のIDです。生成・削除はコールバック終了後に適用され、生成失敗はスクリプトログで確認できます。
+
+生成された側の「ゲームスクリプト」では、`onSpawn(id)` に初期化を書けます。その後、通常の `onStart()` も呼ばれます。`api.objectId` で自分のIDを読めます。`api.destroy(id)` は子も削除し、引数を省くと自分を削除します。使用中のカメラを含むオブジェクトは削除できません。
+
+```js
+function onDestroy(id) {
+  // 明示的な削除なら、最後の位置にエフェクト用の複製を生成できる。
+  api.spawn(properties.effectTemplateId, {
+    position: api.position,
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+  });
+}
+```
+
+`onDestroy(id)` では削除時点の位置を読めます。上の位置はローカル座標なので、エフェクト例は親がないオブジェクト向けです。再生停止・シーン切替時にも破棄処理は呼ばれますが、終了するシーンに生成や位置変更は反映されません。再生中の生成・削除は編集データに保存されません。

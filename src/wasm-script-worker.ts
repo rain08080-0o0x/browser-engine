@@ -1,7 +1,7 @@
 import type { ScriptCommand, ScriptPayload } from './script-host';
 
 type Variable = string | number | boolean;
-const eventNames = new Set(['onStart', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy']);
+const eventNames = new Set(['onSpawn', 'onStart', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy']);
 const memory = new WebAssembly.Memory({ initial: 2, maximum: 64 });
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -9,6 +9,8 @@ let instance: WebAssembly.Instance | undefined;
 let properties: Record<string, Variable> = Object.create(null);
 let payload: ScriptPayload | undefined;
 let commands: ScriptCommand[] = [];
+let spawnPrefix = "";
+let serial = 0;
 
 function range(pointer: number, length: number, limit: number) {
   if (pointer < 0 || length < 0 || length > limit || pointer + length > memory.buffer.byteLength) {
@@ -42,6 +44,20 @@ const engine = {
     push({ type: 'text', id: read(id, idLength, 128), text: read(text, length).slice(0, 200) }),
   load_scene: (pointer: number, length: number) => push({ type: 'scene', id: read(pointer, length, 128) }),
   play_sound: (pointer: number, length: number) => push({ type: 'sound', id: read(pointer, length, 128) }),
+  object_id: (output: number, capacity: number) => write(payload?.objectId ?? '', output, capacity),
+  spawn: (template: number, length: number, px: number, py: number, pz: number,
+    rx: number, ry: number, rz: number, sx: number, sy: number, sz: number,
+    output: number, capacity: number) => {
+    const id = spawnPrefix + ':' + (serial + 1);
+    const written = write(id, output, capacity);
+    if (written < 0) return written;
+    serial++;
+    push({ type: 'spawn', id, templateId: read(template, length, 512),
+      transform: { position: [px, py, pz], rotation: [rx, ry, rz], scale: [sx, sy, sz] } });
+    return written;
+  },
+  destroy: (pointer: number, length: number) => push({ type: 'destroy',
+    id: length ? read(pointer, length, 512) : payload?.objectId ?? '' }),
   object_position: (pointer: number, length: number, axis: number) => {
     const id = read(pointer, length, 512);
     return payload?.positions.find(entry => entry[0] === id)?.[1][axis] ?? NaN;
@@ -103,6 +119,7 @@ self.onmessage = async ({ data }) => {
         if (item.module === 'engine' && item.kind === 'function' && Object.hasOwn(engine, item.name)) continue;
         throw new Error(`未対応のWasmインポート: ${item.module}.${item.name}`);
       }
+      spawnPrefix = data.spawnPrefix;
       properties = Object.assign(Object.create(null), data.properties);
       instance = await WebAssembly.instantiate(module, { env: { memory }, engine });
       if (!WebAssembly.Module.exports(module).some(entry => entry.kind === 'function' && eventNames.has(entry.name))) {

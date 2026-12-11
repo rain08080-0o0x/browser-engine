@@ -1,31 +1,43 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { GameAction, SceneData } from './project';
+import type { GameAction, SceneNode } from './project';
 
-export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>, input: () => Vector3,
+export function createPhysics(input: () => Vector3,
   scriptedVelocity: (id: string) => Vector3 | undefined,
   dispatch: (actions: readonly GameAction[]) => void,
   onTrigger: (trigger: string, actor: string) => void) {
-  const bodies = data.nodes.flatMap(source => {
+  function makeBody(source: SceneNode, node: TransformNode) {
     const collider = source.components.find(component => component.type === 'collider');
     const movement = source.components.find(component => component.type === 'keyboardMovement');
-    if (!collider && !movement) return [];
-    return [{
-      node: nodes.get(source.id)!, collider, movement, velocityY: 0, consumed: false,
+    return {
+      node, collider, movement, velocityY: 0, consumed: false,
       halfSize: collider ? Vector3.FromArray(collider.size).scaleInPlace(0.5) : Vector3.Zero(),
-    }];
-  });
-  const solids = bodies.filter(body => body.collider && body.collider.mode !== 'trigger');
-  const actors = bodies.filter(body => body.collider?.mode === 'dynamic' || body.movement);
-  const triggers = bodies.filter(body => body.collider?.mode === 'trigger');
-  type Body = typeof bodies[number];
+    };
+  }
+  type Body = ReturnType<typeof makeBody>;
+  const actors = new Set<Body>();
+  const solids = new Set<Body>();
+  const triggers = new Set<Body>();
   let contacts = new Map<Body, Set<Body>>();
+  function add(source: SceneNode, node: TransformNode) {
+    const body = makeBody(source, node);
+    if (body.collider?.mode === 'trigger') triggers.add(body);
+    else if (body.collider) solids.add(body);
+    if (body.collider?.mode === 'dynamic' || body.movement) actors.add(body);
+    return () => {
+      actors.delete(body);
+      solids.delete(body);
+      triggers.delete(body);
+      contacts.delete(body);
+      for (const overlaps of contacts.values()) overlaps.delete(body);
+    };
+  }
   const axes = ['x', 'y', 'z'] as const;
   function overlap(a: Body, b: Body) {
     return axes.every(axis => Math.abs(a.node.position[axis] - b.node.position[axis]) <
       a.halfSize[axis] + b.halfSize[axis] - 1e-6);
   }
-  return (seconds: number) => {
+  function step(seconds: number) {
     const direction = input();
     for (const actor of actors) {
       if (!actor.node.isEnabled() || actor.consumed || actor.collider?.mode === 'trigger') continue;
@@ -77,5 +89,6 @@ export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>
       next.set(trigger, current);
     }
     contacts = next;
-  };
+  }
+  return { add, step };
 }

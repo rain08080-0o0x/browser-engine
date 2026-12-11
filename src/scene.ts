@@ -6,7 +6,7 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0';
 import '@babylonjs/loaders/glTF/glTFFileLoader';
 import type { Asset, AssetFiles } from './project';
@@ -19,7 +19,7 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
-import type { SceneData, Transform } from './project';
+import type { SceneData, SceneNode, Transform } from './project';
 
 export function applyTransform(node: TransformNode, transform: Transform) {
   node.position.copyFromFloats(...transform.position);
@@ -37,22 +37,38 @@ export function createScene(
   scene.clearColor = new Color4(0.09, 0.13, 0.20, 1);
   const nodes = new Map<string, TransformNode>();
   const cameras = new Map<string, FreeCamera>();
-  const urls: string[] = [];
-  const shadowCasters = new Set<AbstractMesh>();
   let shadow: ShadowGenerator | undefined;
-  const pending: Promise<unknown>[] = [];
-  let disposed = false;
-  try {
-    for (const source of data.nodes) {
-      const node = new TransformNode(source.id, scene);
-      nodes.set(source.id, node);
+  const shadowCasters = new Set<AbstractMesh>();
+  const cleanup = new Map<string, () => void>();
+  const physics = editing ? undefined : createPhysics(movement, scriptedVelocity, dispatch, onTrigger);
+
+  function add(source: SceneNode) {
+    const node = new TransformNode(source.id, scene);
+    const tasks: Promise<unknown>[] = [];
+    const release: Array<() => void> = [];
+    let removed = false;
+    const remove = () => {
+      if (removed) return;
+      removed = true;
+      cleanup.delete(source.id);
+      nodes.delete(source.id);
+      cameras.delete(source.id);
+      // Release components before the transform so shared resources are not disposed recursively.
+      for (const action of release.reverse()) action();
+      node.dispose(true);
+    };
+    nodes.set(source.id, node);
+    cleanup.set(source.id, remove);
+    try {
       applyTransform(node, source.transform);
+      if (physics) release.push(physics.add(source, node));
       for (const component of source.components) {
         switch (component.type) {
           case 'camera': {
             const camera = new FreeCamera(source.id, Vector3.Zero(), scene);
             camera.parent = node;
             cameras.set(source.id, camera);
+            release.push(() => camera.dispose());
             break;
           }
           case 'light': {
@@ -60,11 +76,15 @@ export function createScene(
               ? new DirectionalLight(source.id, new Vector3(0.4, -1, 0.3), scene)
               : new HemisphericLight(source.id, Vector3.Up(), scene);
             light.parent = node;
+            release.push(() => light.dispose());
             light.intensity = component.intensity ?? 0.9;
             if (component.color) light.diffuse = Color3.FromHexString(component.color);
             if (light instanceof DirectionalLight && component.shadows && !shadow) {
-              shadow = new ShadowGenerator(1024, light);
-              shadow.usePercentageCloserFiltering = true;
+              const generator = new ShadowGenerator(1024, light);
+              shadow = generator;
+              generator.usePercentageCloserFiltering = true;
+              for (const mesh of shadowCasters) generator.addShadowCaster(mesh, false);
+              release.push(() => { generator.dispose(); if (shadow === generator) shadow = undefined; });
             }
             break;
           }
@@ -74,12 +94,13 @@ export function createScene(
               const material = new PBRMaterial(source.id, scene);
               material.albedoColor = Color3.FromHexString(settings?.color ??
                 (component.primitive === 'box' ? '#FFAA54' : component.primitive === 'ground' ? '#476483' : '#FFFFFF'));
+              release.push(() => material.dispose(false, true));
               material.metallic = settings?.metallic ?? 0;
               material.roughness = settings?.roughness ?? 0.8;
               const texture = assets.find(asset => asset.id === settings?.textureId);
               if (texture && files[texture.sha256]) {
                 const url = URL.createObjectURL(new Blob([files[texture.sha256]], { type: texture.mime }));
-                urls.push(url);
+                release.push(() => URL.revokeObjectURL(url));
                 material.albedoTexture = new Texture(url, scene);
               }
               return material;
@@ -91,6 +112,7 @@ export function createScene(
               if (settings?.castShadows ?? true) {
                 shadowCasters.add(mesh);
                 shadow?.addShadowCaster(mesh, false);
+                release.push(() => { shadowCasters.delete(mesh); shadow?.removeShadowCaster(mesh, false); });
               }
               if (customMaterial) mesh.material = customMaterial;
             }
@@ -98,16 +120,18 @@ export function createScene(
               const asset = assets.find(item => item.id === component.assetId)!;
               const bytes = files[asset.sha256];
               if (!bytes) throw new Error(`モデル素材がありません: ${asset.name}`);
-              pending.push(ImportMeshAsync(bytes, scene, { pluginExtension: '.glb' }).then(result => {
-                if (disposed) return;
-                for (const mesh of result.meshes) {
+              tasks.push(LoadAssetContainerAsync(bytes, scene, { pluginExtension: '.glb' }).then(container => {
+                if (removed) { container.dispose(); return; }
+                container.addAllToScene();
+                release.push(() => container.dispose());
+                for (const mesh of container.meshes) {
                   if (!mesh.parent) mesh.parent = node;
                   decorate(mesh);
                 }
-                for (const animation of result.animationGroups) animation.stop();
+                for (const animation of container.animationGroups) animation.stop();
                 if (component.animation) {
                   const { clip, loop, speed } = component.animation;
-                  result.animationGroups.find(group => group.name === clip)?.start(loop, speed);
+                  container.animationGroups.find(group => group.name === clip)?.start(loop, speed);
                 }
               }));
               break;
@@ -116,6 +140,7 @@ export function createScene(
             const mesh = box ? CreateBox(source.id, {}, scene) :
               CreateGround(source.id, { width: 24, height: 24 }, scene);
             mesh.parent = node;
+            release.push(() => mesh.dispose());
             decorate(mesh);
             mesh.material = customMaterial ?? makeMaterial();
             break;
@@ -129,27 +154,34 @@ export function createScene(
             break;
         }
       }
+      return Promise.all(tasks);
+    } catch (error) {
+      remove();
+      void Promise.allSettled(tasks);
+      throw error;
     }
+  }
+  const pending: Promise<unknown>[] = [];
+  function dispose() {
+    for (const remove of cleanup.values()) remove();
+    scene.dispose();
+  }
+  try {
+    for (const source of data.nodes) pending.push(add(source));
     for (const source of data.nodes) {
       if (source.parentId !== null) nodes.get(source.id)!.parent = nodes.get(source.parentId)!;
     }
-    if (shadow) {
-      for (const mesh of shadowCasters) {
-        if (!shadow.getShadowMap()?.renderList?.includes(mesh)) shadow.addShadowCaster(mesh, false);
-      }
-    }
     scene.activeCamera = cameras.get(data.activeCameraId)!;
-    const step = editing ? () => {} : createPhysics(data, nodes, movement, scriptedVelocity, dispatch, onTrigger);
     return {
       scene, nodes, cameras, ready: Promise.all(pending),
-      update: step,
-      dispose() { disposed = true; scene.dispose(); nodes.clear(); for (const url of urls) URL.revokeObjectURL(url); },
+      add,
+      remove(id: string) { cleanup.get(id)?.(); },
+      update: physics?.step ?? (() => {}),
+      dispose,
     };
   } catch (error) {
-    disposed = true;
     void Promise.allSettled(pending);
-    scene.dispose();
-    for (const url of urls) URL.revokeObjectURL(url);
+    dispose();
     throw error;
   }
 }

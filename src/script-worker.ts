@@ -14,6 +14,7 @@ const __run = (() => {
   const stringify = JSON.stringify;
   let commands;
   let state;
+  let serial = 0;
   const push = command => { if (commands && commands.length < 32) commands.push(command); };
   const api = Object.freeze({
     setMoveVelocity: (x, z) => push({ type: 'velocity', x, z }),
@@ -25,6 +26,14 @@ const __run = (() => {
       push({ type: 'addUi', id, kind, text, left, top, assetId }),
     setEnabled: (id, enabled) => push({ type: 'enabled', id, enabled }),
     setText: (id, text) => push({ type: 'text', id, text: String(text).slice(0, 200) }),
+    get objectId() { return state?.objectId; },
+    spawn: (templateId, transform) => {
+      if (!commands || commands.length >= 32) return null;
+      const id = spawnPrefix + ":" + ++serial;
+      push({ type: 'spawn', id, templateId, transform });
+      return id;
+    },
+    destroy: id => push({ type: 'destroy', id: id ?? state?.objectId }),
     getPosition: id => {
       if (typeof id !== 'string') return null;
       const entry = state?.positions.find(entry => entry[0] === id);
@@ -40,7 +49,8 @@ const __run = (() => {
     commands = [];
     state = payload;
     try {
-      const callback = name === 'onStart' ? (typeof onStart === 'function' ? onStart : undefined)
+      const callback = name === 'onSpawn' ? (typeof onSpawn === 'function' ? onSpawn : undefined)
+        : name === 'onStart' ? (typeof onStart === 'function' ? onStart : undefined)
         : name === 'onUpdate' ? (typeof onUpdate === 'function' ? onUpdate : undefined)
         : name === 'onTriggerEnter' ? (typeof onTriggerEnter === 'function' ? onTriggerEnter : undefined)
         : name === 'onAction' ? (typeof onAction === 'function' ? onAction : undefined)
@@ -63,7 +73,8 @@ self.onmessage = async ({ data }) => {
     const context = await initialized;
     if (data.kind === 'init') {
       const properties = JSON.stringify(JSON.stringify(data.properties));
-      evaluate(context, bootstrap + '\nconst properties = Object.freeze(JSON.parse(' + properties + '));', 'engine.js');
+      const prefix = JSON.stringify(data.spawnPrefix);
+      evaluate(context, 'const spawnPrefix = ' + prefix + ';\n' + bootstrap + '\nconst properties = Object.freeze(JSON.parse(' + properties + '));', 'engine.js');
       evaluate(context, data.source, 'script.js');
       self.postMessage({ commands: [] });
     } else {

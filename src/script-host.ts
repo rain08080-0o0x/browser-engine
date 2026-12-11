@@ -3,7 +3,14 @@ import { z } from 'zod';
 const axis = z.number().finite().min(-100).max(100);
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 const id = z.string().min(1).max(128);
+const position = z.tuple([coordinate, coordinate, coordinate]);
+const dimension = z.number().finite().positive().max(1000);
+const transform = z.object({
+  position, rotation: position, scale: z.tuple([dimension, dimension, dimension]),
+}).strict();
 const command = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('spawn'), id, templateId: id, transform }),
+  z.object({ type: z.literal('destroy'), id }),
   z.object({ type: z.literal('velocity'), x: z.number().min(-20).max(20), z: z.number().min(-20).max(20) }),
   z.object({ type: z.literal('setPosition'), id, x: coordinate, y: coordinate, z: coordinate }),
   z.object({ type: z.literal('moveObject'), id, x: axis, y: axis, z: axis }),
@@ -18,8 +25,9 @@ const command = z.discriminatedUnion('type', [
 ]);
 const commands = z.array(command).max(32);
 export type ScriptCommand = z.infer<typeof command>;
-type EventName = 'onStart' | 'onUpdate' | 'onAction' | 'onTriggerEnter' | 'onDestroy';
+type EventName = 'onSpawn' | 'onStart' | 'onUpdate' | 'onAction' | 'onTriggerEnter' | 'onDestroy';
 export type ScriptPayload = {
+  objectId: string;
   position: number[];
   positions: Array<[string, number[]]>;
   keys: string[];
@@ -37,6 +45,9 @@ export function createScriptHost(
   let inFlight = true;
   let finished = false;
   let disposing = false;
+  let destroyEffects = false;
+  let active: EventName | undefined;
+  const spawnPrefix = crypto.randomUUID();
   let timer = setTimeout(() => fail('初期化がタイムアウトしました。'), 5000);
 
   function close() {
@@ -55,6 +66,8 @@ export function createScriptHost(
     const event = events.shift();
     if (!event) return;
     inFlight = true;
+    active = event.name;
+    clearTimeout(timer);
     timer = setTimeout(() => fail('実行がタイムアウトしました。'), 500);
     worker.postMessage({ kind: 'event', name: event.name, payload: event.payload() });
   }
@@ -62,15 +75,20 @@ export function createScriptHost(
   worker.onmessage = ({ data }) => {
     if (finished) return;
     clearTimeout(timer);
-    inFlight = false;
+    const destroying = active === 'onDestroy';
     if (typeof data?.error === 'string') { fail(data.error.slice(0, 512)); return; }
     const result = commands.safeParse(data?.commands);
     if (!result.success) { fail('不正なゲームコマンドが返されました。'); return; }
-    if (!disposing) for (const item of result.data) apply(item);
-    if (disposing && !events.length) close();
+    // Remain in flight until the whole reply is handled: a command may request its own destruction.
+    const initializing = active === 'onSpawn' || active === 'onStart';
+    if (!disposing || (destroyEffects && (destroying || initializing))) {
+      for (const item of result.data) apply(item);
+    }
+    inFlight = false;
+    if (destroying) close();
     else pump();
   };
-  worker.postMessage({ kind: 'init', source, properties });
+  worker.postMessage({ kind: 'init', source, properties, spawnPrefix });
   return {
     event(name: EventName, payload: () => ScriptPayload) {
       if (finished || disposing || events.length >= 16) return;
@@ -78,10 +96,13 @@ export function createScriptHost(
       events.push({ name, payload });
       pump();
     },
-    dispose(payload: ScriptPayload) {
+    dispose(payload: ScriptPayload, effects = false) {
       if (finished || disposing) return;
       disposing = true;
+      destroyEffects = effects;
+      const initialization = effects ? events.filter(event => event.name === 'onSpawn' || event.name === 'onStart') : [];
       events.length = 0;
+      for (const event of initialization) events.push({ name: event.name, payload: () => payload });
       events.push({ name: 'onDestroy', payload: () => payload });
       clearTimeout(timer);
       timer = setTimeout(close, 250);
