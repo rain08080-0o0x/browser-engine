@@ -94,3 +94,5 @@ GitHub Actionsがエディタのコミットに対応するElectronテンプレ�
 C++・C#の互換WebAssemblyと公開変数の使い方は [スクリプトガイド](docs/wasm-scripts.md) を参照してください。
 
 ヒエラルキーの行をドラッグし、別の行の上端／下端へ落とすとその前後に並びます。行の中央に落とすとその子になり、「ルートに移動」に落とすと最上位へ戻ります。親を変更したときのローカル座標の扱いはインスペクターで親を変える場合と同じです。
+
+ゲームスクリプトからUIを作る場合は `api.addUi(id, kind, text, left, top, assetId?)` を使います。位置は左・上からの百分率で、種類は `text`・`button`・`image` です。ボタンは `onAction(id)` を呼び、`api.setText(id, text)` で表示を更新できます。`api.setEnabled(nodeId, false)` で対応する3Dノードと当たり判定を無効にできます。

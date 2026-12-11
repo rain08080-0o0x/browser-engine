@@ -21,6 +21,9 @@ const __run = (() => {
     log: text => push({ type: 'log', text: String(text).slice(0, 512) }),
     loadScene: id => push({ type: 'scene', id }),
     playSound: id => push({ type: 'sound', id }),
+    addUi: (id, kind, text, left, top, assetId) =>
+      push({ type: 'addUi', id, kind, text, left, top, assetId }),
+    setEnabled: (id, enabled) => push({ type: 'enabled', id, enabled }),
     setText: (id, text) => push({ type: 'text', id, text: String(text).slice(0, 200) }),
     get position() { return state?.position?.slice(); },
     isPressed: key => state?.keys?.includes(key) ?? false,

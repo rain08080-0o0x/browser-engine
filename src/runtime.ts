@@ -113,6 +113,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       case 'sound':
         if (projectData?.assets.some(asset => asset.id === command.id && asset.kind === 'audio')) ui?.play(command.id);
         break;
+      case 'addUi': ui?.addWidget(command); break;
+      case 'enabled': current?.nodes.get(command.id)?.setEnabled(command.enabled); break;
       case 'text': ui?.setText(command.id, command.text); break;
     }
   }

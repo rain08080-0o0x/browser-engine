@@ -29,11 +29,17 @@ export function createGameUi(
     sounds.add(audio);
     void audio.play().catch(() => { sounds.delete(audio); });
   }
-  for (const node of data.nodes) {
-    const component = node.components.find(entry => entry.type === 'ui');
-    if (!component) continue;
+  type Widget = { id: string; kind: 'text' | 'button' | 'image'; text: string; left: number; top: number; assetId?: string };
+  let score = 0;
+  let mounted = false;
+  function addWidget(component: Widget, actions: readonly GameAction[] = []) {
+    const old = widgets.get(component.id);
+    if (old) {
+      labels.delete(old);
+      old.remove();
+    }
     const widget = document.createElement(component.kind === 'text' ? 'div' : component.kind === 'button' ? 'button' : 'img');
-    widgets.set(node.id, widget);
+    widgets.set(component.id, widget);
     widget.className = 'game-widget';
     widget.style.left = component.left + '%';
     widget.style.top = component.top + '%';
@@ -43,16 +49,22 @@ export function createGameUi(
       if (url) widget.src = url;
     } else {
       labels.set(widget, component.text);
+      widget.textContent = component.text.replaceAll('{score}', String(score));
       if (widget instanceof HTMLButtonElement) {
-        if (dispatch) widget.onclick = () => { onAction?.(node.id); dispatch(component.actions ?? []); };
+        if (dispatch) widget.onclick = () => { onAction?.(component.id); dispatch(actions); };
         else widget.tabIndex = -1;
       }
     }
-    fragment.append(widget);
+    (mounted ? overlay : fragment).append(widget);
+  }
+  for (const node of data.nodes) {
+    const component = node.components.find(entry => entry.type === 'ui');
+    if (component) addWidget({ ...component, id: node.id }, component.actions);
   }
   return {
     mount(score: number) {
       overlay.replaceChildren(fragment);
+      mounted = true;
       overlay.hidden = false;
       this.renderScore(score);
     },
@@ -62,8 +74,12 @@ export function createGameUi(
         if (audio) play(audio.assetId, audio.volume, audio.loop);
       }
     },
-    renderScore(score: number) {
+    renderScore(value: number) {
+      score = value;
       for (const [element, label] of labels) element.textContent = label.replaceAll('{score}', String(score));
+    },
+    addWidget(component: Widget) {
+      if (widgets.has(component.id) || widgets.size < 500) addWidget(component);
     },
     setText(id: string, text: string) {
       const widget = widgets.get(id);

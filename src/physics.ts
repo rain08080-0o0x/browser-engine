@@ -28,7 +28,7 @@ export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>
   return (seconds: number) => {
     const direction = input();
     for (const actor of actors) {
-      if (actor.consumed || actor.collider?.mode === 'trigger') continue;
+      if (!actor.node.isEnabled() || actor.consumed || actor.collider?.mode === 'trigger') continue;
       const velocity = scriptedVelocity(actor.node.name);
       const offset = velocity ? velocity.scale(seconds) :
         actor.movement ? direction.scale(actor.movement.speed * seconds) : Vector3.Zero();
@@ -46,7 +46,7 @@ export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>
         const start = actor.node.position[axis];
         let destination = start + delta;
         for (const solid of solids) {
-          if (solid === actor || !axes.every(other => other === axis ||
+          if (!solid.node.isEnabled() || solid === actor || !axes.every(other => other === axis ||
               Math.abs(actor.node.position[other] - solid.node.position[other]) <
                 actor.halfSize[other] + solid.halfSize[other] - 1e-6)) continue;
           const boundary = solid.node.position[axis] -
@@ -60,10 +60,10 @@ export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>
     }
     const next = new Map<Body, Set<Body>>();
     for (const trigger of triggers) {
-      if (trigger.consumed) continue;
+      if (trigger.consumed || !trigger.node.isEnabled()) continue;
       const current = new Set<Body>();
       for (const actor of actors) {
-        if (!actor.collider || actor === trigger || !overlap(actor, trigger)) continue;
+        if (!actor.node.isEnabled() || !actor.collider || actor === trigger || !overlap(actor, trigger)) continue;
         current.add(actor);
         if (contacts.get(trigger)?.has(actor)) continue;
         onTrigger(trigger.node.name, actor.node.name);

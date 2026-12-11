@@ -203,8 +203,8 @@
           ]
         },
         {
-          "id": "title-name",
-          "name": "島のビーコン",
+          "id": "game-controller",
+          "name": "タイトル画面のスクリプト",
           "parentId": null,
           "transform": {
             "position": [
@@ -225,79 +225,9 @@
           },
           "components": [
             {
-              "type": "ui",
-              "kind": "text",
-              "text": "島のビーコン",
-              "left": 7,
-              "top": 8
-            }
-          ]
-        },
-        {
-          "id": "title-help",
-          "name": "壁を回り込み、結晶を3個集めてゲートへ。",
-          "parentId": null,
-          "transform": {
-            "position": [
-              0,
-              0,
-              0
-            ],
-            "rotation": [
-              0,
-              0,
-              0
-            ],
-            "scale": [
-              1,
-              1,
-              1
-            ]
-          },
-          "components": [
-            {
-              "type": "ui",
-              "kind": "text",
-              "text": "壁を回り込み、結晶を3個集めてゲートへ。",
-              "left": 7,
-              "top": 17
-            }
-          ]
-        },
-        {
-          "id": "start",
-          "name": "ゲーム開始",
-          "parentId": null,
-          "transform": {
-            "position": [
-              0,
-              0,
-              0
-            ],
-            "rotation": [
-              0,
-              0,
-              0
-            ],
-            "scale": [
-              1,
-              1,
-              1
-            ]
-          },
-          "components": [
-            {
-              "type": "ui",
-              "kind": "button",
-              "text": "ゲーム開始",
-              "left": 7,
-              "top": 27,
-              "actions": [
-                {
-                  "type": "scene",
-                  "sceneId": "island"
-                }
-              ]
+              "type": "script",
+              "source": "function onStart() {\n  // addUi(ID, 種類, 表示テキスト, 左からの%, 上からの%)\n  api.addUi(\"title-name\", \"text\", \"島のビーコン\", 7, 8);\n  api.addUi(\"title-help\", \"text\", \"壁を回り込み、結晶を集めてゲートへ。\", 7, 17);\n  api.addUi(\"start\", \"button\", \"ゲーム開始\", 7, 27);\n}\n\nfunction onAction(buttonId) {\n  if (buttonId === \"start\") api.loadScene(\"island\");\n}",
+              "properties": {}
             }
           ]
         }
@@ -483,10 +413,12 @@
             },
             {
               "type": "script",
-              "source": "function onStart() {\n  api.log(properties.message);\n}\n\nfunction onUpdate() {\n  // キーの割り当てはこのスクリプトで変更できます。\n  const right = api.isPressed(\"KeyD\") || api.isPressed(\"ArrowRight\");\n  const left = api.isPressed(\"KeyA\") || api.isPressed(\"ArrowLeft\");\n  const forward = api.isPressed(\"KeyW\") || api.isPressed(\"ArrowUp\");\n  const back = api.isPressed(\"KeyS\") || api.isPressed(\"ArrowDown\");\n  const x = Number(right) - Number(left);\n  const z = Number(forward) - Number(back);\n\n  // 斜め移動でも同じ速度。キーを離すと速度はゼロ。\n  const length = Math.max(1, Math.hypot(x, z));\n  const speed = Math.max(0, Math.min(20, properties.speed));\n  api.setMoveVelocity(x * speed / length, z * speed / length);\n}",
+              "source": "const crystalIds = new Set([\"crystal-1\", \"crystal-2\", \"crystal-3\"]);\nconst collected = new Set();\n\nfunction scoreText() {\n  return \"結晶 \" + collected.size + \" / \" + properties.requiredCrystals;\n}\n\nfunction onStart() {\n  api.log(properties.message);\n  api.addUi(\"counter\", \"text\", scoreText(), 4, 5);\n  api.addUi(\"hint\", \"text\", \"WASD または矢印キーで移動\", 4, 13);\n}\n\nfunction onUpdate() {\n  // キーの割り当てはこのスクリプトで変更できます。\n  const right = api.isPressed(\"KeyD\") || api.isPressed(\"ArrowRight\");\n  const left = api.isPressed(\"KeyA\") || api.isPressed(\"ArrowLeft\");\n  const forward = api.isPressed(\"KeyW\") || api.isPressed(\"ArrowUp\");\n  const back = api.isPressed(\"KeyS\") || api.isPressed(\"ArrowDown\");\n  const x = Number(right) - Number(left);\n  const z = Number(forward) - Number(back);\n\n  // 斜め移動でも同じ速度。キーを離すと速度はゼロ。\n  const length = Math.max(1, Math.hypot(x, z));\n  const speed = Math.max(0, Math.min(20, properties.speed));\n  api.setMoveVelocity(x * speed / length, z * speed / length);\n}\n\nfunction onTriggerEnter(otherId) {\n  if (crystalIds.has(otherId) && !collected.has(otherId)) {\n    collected.add(otherId);\n    api.setEnabled(otherId, false);\n    api.playSound(properties.collectSound);\n    api.setText(\"counter\", scoreText());\n  }\n  if (otherId === \"gate\") {\n    if (collected.size >= properties.requiredCrystals) api.loadScene(\"clear\");\n    else api.setText(\"hint\", \"ゲートを開くには結晶が \" + properties.requiredCrystals + \" 個必要です\");\n  }\n}",
               "properties": {
                 "message": "探索開始",
-                "speed": 4
+                "speed": 4,
+                "requiredCrystals": 3,
+                "collectSound": "collect-sound"
               }
             }
           ]
@@ -847,81 +779,7 @@
                 1.5,
                 1,
                 1
-              ],
-              "actions": [
-                {
-                  "type": "scene",
-                  "sceneId": "clear",
-                  "minimumScore": 3
-                }
               ]
-            },
-            {
-              "type": "script",
-              "source": "function onTriggerEnter() { api.setText(\"hint\", \"ゲートを開くには結晶が3個必要です\"); }",
-              "properties": {}
-            }
-          ]
-        },
-        {
-          "id": "counter",
-          "name": "結晶 {score} / 3",
-          "parentId": null,
-          "transform": {
-            "position": [
-              0,
-              0,
-              0
-            ],
-            "rotation": [
-              0,
-              0,
-              0
-            ],
-            "scale": [
-              1,
-              1,
-              1
-            ]
-          },
-          "components": [
-            {
-              "type": "ui",
-              "kind": "text",
-              "text": "結晶 {score} / 3",
-              "left": 4,
-              "top": 5
-            }
-          ]
-        },
-        {
-          "id": "hint",
-          "name": "WASD または矢印キーで移動",
-          "parentId": null,
-          "transform": {
-            "position": [
-              0,
-              0,
-              0
-            ],
-            "rotation": [
-              0,
-              0,
-              0
-            ],
-            "scale": [
-              1,
-              1,
-              1
-            ]
-          },
-          "components": [
-            {
-              "type": "ui",
-              "kind": "text",
-              "text": "WASD または矢印キーで移動",
-              "left": 4,
-              "top": 13
             }
           ]
         },
@@ -964,17 +822,6 @@
                 1,
                 1.4,
                 1
-              ],
-              "once": true,
-              "actions": [
-                {
-                  "type": "score",
-                  "amount": 1
-                },
-                {
-                  "type": "sound",
-                  "assetId": "collect-sound"
-                }
               ]
             }
           ]
@@ -1018,17 +865,6 @@
                 1,
                 1.4,
                 1
-              ],
-              "once": true,
-              "actions": [
-                {
-                  "type": "score",
-                  "amount": 1
-                },
-                {
-                  "type": "sound",
-                  "assetId": "collect-sound"
-                }
               ]
             }
           ]
@@ -1072,17 +908,6 @@
                 1,
                 1.4,
                 1
-              ],
-              "once": true,
-              "actions": [
-                {
-                  "type": "score",
-                  "amount": 1
-                },
-                {
-                  "type": "sound",
-                  "assetId": "collect-sound"
-                }
               ]
             }
           ]
@@ -1262,8 +1087,8 @@
           ]
         },
         {
-          "id": "clear-title",
-          "name": "クリア！ ビーコンが点灯した",
+          "id": "game-controller",
+          "name": "クリア画面のスクリプト",
           "parentId": null,
           "transform": {
             "position": [
@@ -1284,85 +1109,9 @@
           },
           "components": [
             {
-              "type": "ui",
-              "kind": "text",
-              "text": "クリア！ ビーコンが点灯した",
-              "left": 7,
-              "top": 9
-            }
-          ]
-        },
-        {
-          "id": "restart",
-          "name": "もう一度遊ぶ",
-          "parentId": null,
-          "transform": {
-            "position": [
-              0,
-              0,
-              0
-            ],
-            "rotation": [
-              0,
-              0,
-              0
-            ],
-            "scale": [
-              1,
-              1,
-              1
-            ]
-          },
-          "components": [
-            {
-              "type": "ui",
-              "kind": "button",
-              "text": "もう一度遊ぶ",
-              "left": 7,
-              "top": 20,
-              "actions": [
-                {
-                  "type": "scene",
-                  "sceneId": "island"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "return-title",
-          "name": "タイトルへ",
-          "parentId": null,
-          "transform": {
-            "position": [
-              0,
-              0,
-              0
-            ],
-            "rotation": [
-              0,
-              0,
-              0
-            ],
-            "scale": [
-              1,
-              1,
-              1
-            ]
-          },
-          "components": [
-            {
-              "type": "ui",
-              "kind": "button",
-              "text": "タイトルへ",
-              "left": 7,
-              "top": 30,
-              "actions": [
-                {
-                  "type": "scene",
-                  "sceneId": "title"
-                }
-              ]
+              "type": "script",
+              "source": "function onStart() {\n  api.addUi(\"clear-title\", \"text\", \"クリア！ ビーコンが点灯した\", 7, 9);\n  api.addUi(\"restart\", \"button\", \"もう一度遊ぶ\", 7, 20);\n  api.addUi(\"return-title\", \"button\", \"タイトルへ\", 7, 30);\n}\n\nfunction onAction(buttonId) {\n  if (buttonId === \"restart\") api.loadScene(\"island\");\n  if (buttonId === \"return-title\") api.loadScene(\"title\");\n}",
+              "properties": {}
             }
           ]
         }

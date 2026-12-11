@@ -8,6 +8,9 @@ const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('log'), text: z.string().max(512) }),
   z.object({ type: z.literal('scene'), id }),
   z.object({ type: z.literal('sound'), id }),
+  z.object({ type: z.literal('addUi'), id, kind: z.enum(['text', 'button', 'image']),
+    text: z.string().max(200), left: z.number().min(0).max(100), top: z.number().min(0).max(100), assetId: id.optional() }),
+  z.object({ type: z.literal('enabled'), id, enabled: z.boolean() }),
   z.object({ type: z.literal('text'), id, text: z.string().max(200) }),
 ]);
 const commands = z.array(command).max(32);
