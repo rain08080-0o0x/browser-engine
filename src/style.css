@@ -127,3 +127,50 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 .script-vector { grid-column: 1 / -1; }
 .script-vector input, .collider-dimensions input { box-sizing: border-box; min-width: 0; width: 100%; }
 #components fieldset select { min-width: 0; max-width: 100%; }
+
+#mobile-tools { display: none; }
+@media (max-width: 820px) {
+  #editor-main[data-editor] { position: relative; flex-direction: column; }
+  #editor-main[data-editor] #mobile-tools {
+    display: flex;
+    flex-wrap: nowrap;
+    flex: 0 0 52px;
+    padding: 4px 6px;
+    box-sizing: border-box;
+    overflow-x: auto;
+    border-bottom: 1px solid #526681;
+    background: #1b293a;
+  }
+  #mobile-tools button { flex: none; min-height: 40px; white-space: nowrap; }
+  #mobile-tools button[aria-expanded="true"] { border-color: #ffb76f; }
+  #editor-main[data-editor] #stage { flex: none; width: 100%; height: max(300px, calc(100dvh - 160px)); }
+  #editor-main[data-editor] :is(#hierarchy, #inspector) {
+    display: none;
+    position: absolute;
+    z-index: 2;
+    top: 52px;
+    bottom: 0;
+    width: min(88vw, 340px);
+    height: auto;
+    border: 1px solid #526681;
+    box-shadow: 0 8px 20px #0008;
+  }
+  #editor-main[data-panel="hierarchy"] #hierarchy { display: flex; left: 0; }
+  #editor-main[data-panel="inspector"] #inspector { display: block; right: 0; }
+  #hierarchy .hierarchy-node, #hierarchy .hierarchy-disclosure { min-height: 38px; }
+  #gizmo-tools { display: none; }
+  header { padding: 8px 10px; gap: 6px 12px; }
+  #actions {
+    order: 2;
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    white-space: nowrap;
+    padding-bottom: 4px;
+  }
+  #actions > * { flex-shrink: 0; }
+  #actions .file { display: flex; align-items: center; }
+  #status, #export-status { margin: 0; font-size: .875rem; }
+  #mobile-tools { gap: 4px; }
+  #mobile-tools button { padding: 5px 7px; font-size: .8125rem; }
+}

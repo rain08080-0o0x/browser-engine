@@ -21,7 +21,16 @@
       <p id="status" role="status"></p>
       <p id="export-status" role="status" hidden></p>
     </header>
-    <main>
+    <main id="editor-main">
+      <nav id="mobile-tools" aria-label="タッチ編集">
+        <button data-mobile-panel="hierarchy" aria-controls="hierarchy" aria-expanded="false">階層</button>
+        <button data-mobile-panel="inspector" aria-controls="inspector" aria-expanded="false">設定</button>
+        <button data-mode="hand">手のひら</button>
+        <button data-mode="position">移動</button>
+        <button data-mode="rotation">回転</button>
+        <button data-mode="scale">拡縮</button>
+        <button id="mobile-focus">フォーカス</button>
+      </nav>
       <aside id="hierarchy" aria-labelledby="hierarchy-title" hidden>
         <h2 id="hierarchy-title">ヒエラルキー</h2>
         <label>シーン<select id="scene-select"></select></label>

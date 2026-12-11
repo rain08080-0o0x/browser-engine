@@ -82,6 +82,22 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   }
   showEditorUi.onchange = renderEditorUi;
   element('focus-selection').onclick = () => view.focusSelection();
+  element('mobile-focus').onclick = () => view.focusSelection();
+  const editorMain = element('editor-main');
+  const panelButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mobile-panel]'));
+  function setMobilePanel(panel?: string) {
+    if (panel) editorMain.dataset.panel = panel;
+    else delete editorMain.dataset.panel;
+    for (const button of panelButtons) {
+      button.setAttribute('aria-expanded', String(panel === button.dataset.mobilePanel));
+    }
+  }
+  for (const button of panelButtons) {
+    button.onclick = () => {
+      const panel = button.dataset.mobilePanel;
+      setMobilePanel(editorMain.dataset.panel === panel ? undefined : panel);
+    };
+  }
   const modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mode]'));
   const refreshHistory = () => {
     undo.disabled = playing || !history.canUndo;
@@ -137,7 +153,10 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
         button.dataset.nodeId = node.id;
         button.textContent = node.name;
         button.setAttribute('aria-pressed', String(node.id === selected));
-        button.onclick = () => select(node.id);
+        button.onclick = () => {
+          select(node.id);
+          if (editorMain.dataset.panel === 'hierarchy') setMobilePanel();
+        };
         if (byParent.has(node.id)) {
           const children = branch(node.id);
           const disclosure = document.createElement('button');
@@ -262,6 +281,8 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     sceneSelect.value = editingSceneId;
     element<HTMLButtonElement>('scene-start').disabled = editingSceneId === project.startSceneId;
     playing = nextPlaying;
+    editorMain.toggleAttribute('data-editor', !playing);
+    if (playing) setMobilePanel();
     refreshHistory();
     if (!nodes().some(node => node.id === selected)) selected = editingScene().activeCameraId;
     play.textContent = playing ? '停止' : '再生';
@@ -379,8 +400,9 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     button.setAttribute('aria-pressed', String(button.dataset.mode === 'position'));
     button.onclick = () => {
       if (view.dragging || busy) return;
-      for (const candidate of modeButtons) candidate.setAttribute('aria-pressed', String(candidate === button));
+      for (const candidate of modeButtons) candidate.setAttribute('aria-pressed', String(candidate.dataset.mode === button.dataset.mode));
       view.setMode(button.dataset.mode as Parameters<typeof view.setMode>[0]);
+      if (button.closest('#mobile-tools')) setMobilePanel();
     };
   }
   function shortcuts(event: KeyboardEvent) {

@@ -58,7 +58,12 @@ export function enableTransformInput(input: HTMLInputElement, sensitivity: numbe
     if (!commit) input.value = String(value);
     else if (moved && input.valueAsNumber !== value) submit();
   }
-  input.addEventListener('pointerup', event => { if (drag?.pointer === event.pointerId) endDrag(true); });
+  input.addEventListener('pointerup', event => {
+    if (drag?.pointer !== event.pointerId) return;
+    const tap = event.pointerType === 'touch' && !drag.moved;
+    endDrag(true);
+    if (tap) startTyping();
+  });
   input.addEventListener('pointercancel', event => { if (drag?.pointer === event.pointerId) endDrag(false); });
   input.addEventListener('lostpointercapture', event => { if (drag?.pointer === event.pointerId) endDrag(false); });
 }
