@@ -3,6 +3,7 @@ import { z } from 'zod';
 const axis = z.number().finite().min(-100).max(100);
 const id = z.string().min(1).max(128);
 const command = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('velocity'), x: z.number().min(-20).max(20), z: z.number().min(-20).max(20) }),
   z.object({ type: z.literal('move'), x: axis, y: axis, z: axis }),
   z.object({ type: z.literal('log'), text: z.string().max(512) }),
   z.object({ type: z.literal('scene'), id }),

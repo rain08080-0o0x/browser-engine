@@ -66,12 +66,12 @@ function onStart() {
   api.log(properties.message);
 }
 
-function onUpdate(dt) {
-  if (api.isPressed("KeyE")) api.move(0, 0, dt);
+function onUpdate() {
+  api.setMoveVelocity(api.isPressed("KeyD") ? 4 : 0, 0);
 }
 ```
 
-公開プロパティを `{"message":"開始"}` にすると、再生時にログへ表示されます。ほかに `onAction(uiNodeId)`、`onTriggerEnter(otherNodeId)`、`onDestroy()` が使えます。APIには `api.position`、`api.setText(nodeId, text)`、`api.playSound(assetId)`、`api.loadScene(sceneId)` があります。フレーム更新はWorkerが空いているときに送られます。移動APIは直に座標を変更するため、壁との衝突を伴う移動にはキーボード移動とコライダーを使ってください。
+公開プロパティを `{"message":"開始"}` にすると、再生時にログへ表示されます。ほかに `onAction(uiNodeId)`、`onTriggerEnter(otherNodeId)`、`onDestroy()` が使えます。APIには `api.position`、`api.setText(nodeId, text)`、`api.playSound(assetId)`、`api.loadScene(sceneId)` があります。フレーム更新はWorkerが空いているときに送られます。`api.setMoveVelocity(x, z)` は、動的コライダーの水平速度を指定し、壁との衝突を反映します。停止するときは両方を0にします。`api.move(x, y, z)` は座標を直接変更します。
 
 スクリプトはQuickJS WASM内で実行し、Workerとの間でデータだけを渡します。スクリプトからDOM・ネットワーク・ファイルに直接アクセスするAPIはありません。例外や時間制限を超えたスクリプトは停止し、エディタにエラーを表示します。
 

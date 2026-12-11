@@ -16,6 +16,7 @@ const __run = (() => {
   let state;
   const push = command => { if (commands && commands.length < 32) commands.push(command); };
   const api = Object.freeze({
+    setMoveVelocity: (x, z) => push({ type: 'velocity', x, z }),
     move: (x, y, z) => push({ type: 'move', x, y, z }),
     log: text => push({ type: 'log', text: String(text).slice(0, 512) }),
     loadScene: id => push({ type: 'scene', id }),

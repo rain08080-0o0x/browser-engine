@@ -24,6 +24,7 @@ C#の選択肢でも同じWasm ABIを使います。C#ツールチェーンが�
 
 | 関数 | 引数と結果 |
 |---|---|
+| `set_move_velocity` | `(f64 x, f64 z)`。動的コライダーを使う水平速度。各軸 ±20 以内。 |
 | `move` | `(f64 x, f64 y, f64 z)`。相対移動 |
 | `log`、`play_sound`、`load_scene` | `(i32 ptr, i32 len)`。文字列、素材ID、シーンID |
 | `set_text` | `(i32 idPtr, i32 idLen, i32 textPtr, i32 textLen)` |

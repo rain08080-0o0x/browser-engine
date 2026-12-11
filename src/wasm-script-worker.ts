@@ -36,6 +36,7 @@ function push(command: ScriptCommand) {
 }
 
 const engine = {
+  set_move_velocity: (x: number, z: number) => push({ type: 'velocity', x, z }),
   move: (x: number, y: number, z: number) => push({ type: 'move', x, y, z }),
   log: (pointer: number, length: number) => push({ type: 'log', text: read(pointer, length) }),
   set_text: (id: number, idLength: number, text: number, length: number) =>

@@ -473,10 +473,6 @@
               "color": "#ffad51"
             },
             {
-              "type": "keyboardMovement",
-              "speed": 4
-            },
-            {
               "type": "collider",
               "mode": "dynamic",
               "size": [
@@ -487,9 +483,10 @@
             },
             {
               "type": "script",
-              "source": "function onStart() { api.log(properties.message); }",
+              "source": "function onStart() {\n  api.log(properties.message);\n}\n\nfunction onUpdate() {\n  // キーの割り当てはこのスクリプトで変更できます。\n  const right = api.isPressed(\"KeyD\") || api.isPressed(\"ArrowRight\");\n  const left = api.isPressed(\"KeyA\") || api.isPressed(\"ArrowLeft\");\n  const forward = api.isPressed(\"KeyW\") || api.isPressed(\"ArrowUp\");\n  const back = api.isPressed(\"KeyS\") || api.isPressed(\"ArrowDown\");\n  const x = Number(right) - Number(left);\n  const z = Number(forward) - Number(back);\n\n  // 斜め移動でも同じ速度。キーを離すと速度はゼロ。\n  const length = Math.max(1, Math.hypot(x, z));\n  const speed = Math.max(0, Math.min(20, properties.speed));\n  api.setMoveVelocity(x * speed / length, z * speed / length);\n}",
               "properties": {
-                "message": "探索開始"
+                "message": "探索開始",
+                "speed": 4
               }
             }
           ]

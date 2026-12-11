@@ -37,6 +37,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     document.getElementById('diagnostics')!.hidden = false;
   }
   const keys = new Set<string>();
+  const velocities = new Map<string, Vector3>();
   const movementKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
   const pressed = (...codes: string[]) => Number(codes.some(code => keys.has(code)));
   function movement() {
@@ -45,13 +46,13 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     return new Vector3(x, 0, z).normalize();
   }
   function onKeyDown(event: KeyboardEvent) {
-    if (!running || !movementKeys.has(event.code)) return;
+    if (!running || event.ctrlKey || event.metaKey || event.altKey || !event.code) return;
     startAudio();
-    event.preventDefault();
+    if (movementKeys.has(event.code) || event.code === 'Space') event.preventDefault();
     keys.add(event.code);
   }
   const onKeyUp = (event: KeyboardEvent) => { keys.delete(event.code); };
-  const clearKeys = () => keys.clear();
+  const clearKeys = () => { keys.clear(); velocities.clear(); };
   canvas.addEventListener('keydown', onKeyDown);
   canvas.addEventListener('blur', clearKeys);
   window.addEventListener('keyup', onKeyUp);
@@ -99,6 +100,11 @@ export function createRuntime(canvas: HTMLCanvasElement) {
 
   function applyScript(id: string, command: ScriptCommand) {
     switch (command.type) {
+      case 'velocity':
+        if (!document.hidden && document.activeElement === canvas) {
+          velocities.set(id, new Vector3(command.x, 0, command.z));
+        }
+        break;
       case 'move': current?.nodes.get(id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
       case 'log': report(`${id}: ${command.text}`); break;
       case 'scene':
@@ -116,7 +122,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     const next = createScene(engine, source, movement, !playing, project.assets, files, dispatch, (trigger, actor) => {
       scripts.get(trigger)?.event('onTriggerEnter', payload(trigger, actor));
       scripts.get(actor)?.event('onTriggerEnter', payload(actor, trigger));
-    });
+    }, id => velocities.get(id));
     clearKeys();
     accumulator = 0;
     nextSceneId = undefined;
@@ -130,7 +136,9 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     audioStarted = false;
     running = playing;
     controlledNodeId = playing ? source.nodes.find(node =>
-      node.components.some(component => component.type === 'keyboardMovement'))?.id : undefined;
+      node.components.some(component => component.type === 'keyboardMovement'))?.id ??
+      source.nodes.find(node => node.components.some(component => component.type === 'script') &&
+        node.components.some(component => component.type === 'collider' && component.mode === 'dynamic'))?.id : undefined;
     current = next;
     if (playing) {
       ui = createGameUi(overlay, source, project.assets, files, dispatch, action => {
@@ -148,7 +156,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
           const source = wasm ? (asset && files[asset.sha256]) : definition.source;
           if (source === undefined) throw new Error('WebAssembly素材が見つかりません。');
           const script = createScriptHost(source, definition.properties,
-            command => applyScript(node.id, command), message => report(`${node.name}: ${message}`));
+            command => applyScript(node.id, command), message => { velocities.delete(node.id); report(`${node.name}: ${message}`); });
           scripts.set(node.id, script);
           script.event('onStart', payload(node.id));
         } catch (error) { report(`${node.name}: ${String(error)}`); }

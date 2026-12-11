@@ -3,6 +3,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { GameAction, SceneData } from './project';
 
 export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>, input: () => Vector3,
+  scriptedVelocity: (id: string) => Vector3 | undefined,
   dispatch: (actions: readonly GameAction[]) => void,
   onTrigger: (trigger: string, actor: string) => void) {
   const bodies = data.nodes.flatMap(source => {
@@ -28,7 +29,9 @@ export function createPhysics(data: SceneData, nodes: Map<string, TransformNode>
     const direction = input();
     for (const actor of actors) {
       if (actor.consumed || actor.collider?.mode === 'trigger') continue;
-      const offset = actor.movement ? direction.scale(actor.movement.speed * seconds) : Vector3.Zero();
+      const velocity = scriptedVelocity(actor.node.name);
+      const offset = velocity ? velocity.scale(seconds) :
+        actor.movement ? direction.scale(actor.movement.speed * seconds) : Vector3.Zero();
       if (actor.collider?.mode === 'dynamic') {
         actor.velocityY = Math.max(-30, actor.velocityY - 9.81 * seconds);
         offset.y = actor.velocityY * seconds;
