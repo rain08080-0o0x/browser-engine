@@ -25,6 +25,13 @@ const __run = (() => {
       push({ type: 'addUi', id, kind, text, left, top, assetId }),
     setEnabled: (id, enabled) => push({ type: 'enabled', id, enabled }),
     setText: (id, text) => push({ type: 'text', id, text: String(text).slice(0, 200) }),
+    getPosition: id => {
+      if (typeof id !== 'string') return null;
+      const entry = state?.positions.find(entry => entry[0] === id);
+      return entry ? entry[1].slice() : null;
+    },
+    setPosition: (id, x, y, z) => push({ type: 'setPosition', id, x, y, z }),
+    moveObject: (id, x, y, z) => push({ type: 'moveObject', id, x, y, z }),
     get position() { return state?.position?.slice(); },
     isPressed: key => state?.keys?.includes(key) ?? false,
   });

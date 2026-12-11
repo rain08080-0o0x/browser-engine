@@ -96,3 +96,20 @@ C++・C#の互換WebAssemblyと公開変数の使い方は [スクリプトガ�
 ヒエラルキーの行をドラッグし、別の行の上端／下端へ落とすとその前後に並びます。行の中央に落とすとその子になり、「ルートに移動」に落とすと最上位へ戻ります。親を変更したときのローカル座標の扱いはインスペクターで親を変える場合と同じです。
 
 ゲームスクリプトからUIを作る場合は `api.addUi(id, kind, text, left, top, assetId?)` を使います。位置は左・上からの百分率で、種類は `text`・`button`・`image` です。ボタンは `onAction(id)` を呼び、`api.setText(id, text)` で表示を更新できます。`api.setEnabled(nodeId, false)` で対応する3Dノードと当たり判定を無効にできます。
+
+### 別オブジェクトの座標を操作する
+
+対象を選び、インスペクター上部の「オブジェクトID」をコピーして、呼び出し元の公開変数（文字列）に `targetId` として設定します。
+
+```js
+function onStart() {
+  const id = properties.targetId;
+  const position = api.getPosition(id);
+  if (position === null) return;
+  api.setPosition(id, position[0], position[1] + 1, position[2]);
+}
+```
+
+`getPosition` はコールバック開始時点の `[x, y, z]` のコピーを返します。`setPosition` は指定座標へ、`moveObject(id, dx, dy, dz)` は現在の位置から指定した差分だけ移動します。書き込みはコールバック後に適用され、同じコールバック内で読み直しても値は変わりません。
+
+対象は現在のシーンのIDで、座標はインスペクターのTransformと同じローカル座標です。親がない場合はワールド座標と同じです。存在しないIDの読み取りは `null`、書き込みは無視します。直接座標を書き換えるAPIなので、移動経路の衝突判定は行いません。再生を停止すると編集時の座標へ戻ります。

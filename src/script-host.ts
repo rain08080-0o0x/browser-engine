@@ -1,9 +1,12 @@
 import { z } from 'zod';
 
 const axis = z.number().finite().min(-100).max(100);
+const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 const id = z.string().min(1).max(128);
 const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('velocity'), x: z.number().min(-20).max(20), z: z.number().min(-20).max(20) }),
+  z.object({ type: z.literal('setPosition'), id, x: coordinate, y: coordinate, z: coordinate }),
+  z.object({ type: z.literal('moveObject'), id, x: axis, y: axis, z: axis }),
   z.object({ type: z.literal('move'), x: axis, y: axis, z: axis }),
   z.object({ type: z.literal('log'), text: z.string().max(512) }),
   z.object({ type: z.literal('scene'), id }),
@@ -16,7 +19,12 @@ const command = z.discriminatedUnion('type', [
 const commands = z.array(command).max(32);
 export type ScriptCommand = z.infer<typeof command>;
 type EventName = 'onStart' | 'onUpdate' | 'onAction' | 'onTriggerEnter' | 'onDestroy';
-type Payload = { position: number[]; keys: string[]; argument?: string | number };
+export type ScriptPayload = {
+  position: number[];
+  positions: Array<[string, number[]]>;
+  keys: string[];
+  argument?: string | number;
+};
 
 export function createScriptHost(
   source: string | Uint8Array<ArrayBuffer>, properties: Record<string, string | number | boolean>,
@@ -25,7 +33,7 @@ export function createScriptHost(
   const worker = typeof source === 'string'
     ? new Worker(new URL('./script-worker.ts', import.meta.url), { type: 'module' })
     : new Worker(new URL('./wasm-script-worker.ts', import.meta.url), { type: 'module' });
-  const events: Array<{ name: EventName; payload: Payload }> = [];
+  const events: Array<{ name: EventName; payload: () => ScriptPayload }> = [];
   let inFlight = true;
   let finished = false;
   let disposing = false;
@@ -48,7 +56,7 @@ export function createScriptHost(
     if (!event) return;
     inFlight = true;
     timer = setTimeout(() => fail('実行がタイムアウトしました。'), 500);
-    worker.postMessage({ kind: 'event', ...event });
+    worker.postMessage({ kind: 'event', name: event.name, payload: event.payload() });
   }
   worker.onerror = event => fail(event.message || 'Workerを起動できません。');
   worker.onmessage = ({ data }) => {
@@ -64,17 +72,17 @@ export function createScriptHost(
   };
   worker.postMessage({ kind: 'init', source, properties });
   return {
-    event(name: EventName, payload: Payload) {
+    event(name: EventName, payload: () => ScriptPayload) {
       if (finished || disposing || events.length >= 16) return;
       if (name === 'onUpdate' && (inFlight || events.length)) return;
       events.push({ name, payload });
       pump();
     },
-    dispose(payload: Payload) {
+    dispose(payload: ScriptPayload) {
       if (finished || disposing) return;
       disposing = true;
       events.length = 0;
-      events.push({ name: 'onDestroy', payload });
+      events.push({ name: 'onDestroy', payload: () => payload });
       clearTimeout(timer);
       timer = setTimeout(close, 250);
       if (!inFlight) pump();

@@ -1,4 +1,4 @@
-import { createScriptHost, type ScriptCommand } from './script-host';
+import { createScriptHost, type ScriptCommand, type ScriptPayload } from './script-host';
 import { createGameUi } from './game-ui';
 import type { GameAction } from './project';
 import { Engine } from '@babylonjs/core/Engines/engine';
@@ -89,8 +89,14 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     }
   }
 
-  function payload(id: string, argument?: string | number) {
-    return { position: current?.nodes.get(id)?.position.asArray() ?? [0, 0, 0], keys: [...keys], argument };
+  function payload(id: string, argument?: string | number): ScriptPayload {
+    const nodes = current?.nodes;
+    return {
+      position: nodes?.get(id)?.position.asArray() ?? [0, 0, 0],
+      positions: nodes ? Array.from(nodes, ([nodeId, node]) => [nodeId, node.position.asArray()]) : [],
+      keys: [...keys],
+      argument,
+    };
   }
 
   function closeScripts() {
@@ -105,6 +111,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
           velocities.set(id, new Vector3(command.x, 0, command.z));
         }
         break;
+      case 'setPosition': current?.nodes.get(command.id)?.position.set(command.x, command.y, command.z); break;
+      case 'moveObject': current?.nodes.get(command.id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
       case 'move': current?.nodes.get(id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
       case 'log': report(`${id}: ${command.text}`); break;
       case 'scene':
@@ -122,8 +130,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   function load(project: Project, playing: boolean, files: AssetFiles = {}, sceneId = project.startSceneId) {
     const source = project.scenes.find(scene => scene.id === sceneId) ?? startScene(project);
     const next = createScene(engine, source, movement, !playing, project.assets, files, dispatch, (trigger, actor) => {
-      scripts.get(trigger)?.event('onTriggerEnter', payload(trigger, actor));
-      scripts.get(actor)?.event('onTriggerEnter', payload(actor, trigger));
+      scripts.get(trigger)?.event('onTriggerEnter', () => payload(trigger, actor));
+      scripts.get(actor)?.event('onTriggerEnter', () => payload(actor, trigger));
     }, id => velocities.get(id));
     clearKeys();
     accumulator = 0;
@@ -144,7 +152,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     current = next;
     if (playing) {
       ui = createGameUi(overlay, source, project.assets, files, dispatch, action => {
-        for (const [id, script] of scripts) script.event('onAction', payload(id, action));
+        for (const [id, script] of scripts) script.event('onAction', () => payload(id, action));
       });
       diagnostics.replaceChildren();
       document.getElementById('diagnostics')!.hidden = true;
@@ -160,7 +168,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
           const script = createScriptHost(source, definition.properties,
             command => applyScript(node.id, command), message => { velocities.delete(node.id); report(`${node.name}: ${message}`); });
           scripts.set(node.id, script);
-          script.event('onStart', payload(node.id));
+          script.event('onStart', () => payload(node.id));
         } catch (error) { report(`${node.name}: ${String(error)}`); }
       }
       ui.mount(score);
@@ -174,7 +182,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       accumulator = Math.min(accumulator + engine.getDeltaTime() / 1000, 4 / 60);
       for (let count = 0; accumulator >= 1 / 60 && count < 4; count++) {
         current.update(1 / 60);
-        for (const [id, script] of scripts) script.event('onUpdate', payload(id, 1 / 60));
+        for (const [id, script] of scripts) script.event('onUpdate', () => payload(id, 1 / 60));
         accumulator -= 1 / 60;
         if (nextSceneId) break;
       }

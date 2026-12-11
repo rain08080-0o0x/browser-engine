@@ -190,6 +190,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
     parent.value = node.parentId ?? '';
     element('scene-id').textContent = editingSceneId;
+    element<HTMLInputElement>('selected-object-id').value = node.id;
     deleteButton.disabled = descendants.has(editingScene().activeCameraId);
     deleteButton.title = deleteButton.disabled ? '有効なカメラは削除できません。' : '';
     const transform = document.createElement('fieldset');

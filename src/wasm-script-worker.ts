@@ -1,14 +1,13 @@
-import type { ScriptCommand } from './script-host';
+import type { ScriptCommand, ScriptPayload } from './script-host';
 
 type Variable = string | number | boolean;
-type Payload = { position: number[]; keys: string[]; argument?: string | number };
 const eventNames = new Set(['onStart', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy']);
 const memory = new WebAssembly.Memory({ initial: 2, maximum: 64 });
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 let instance: WebAssembly.Instance | undefined;
 let properties: Record<string, Variable> = Object.create(null);
-let payload: Payload | undefined;
+let payload: ScriptPayload | undefined;
 let commands: ScriptCommand[] = [];
 
 function range(pointer: number, length: number, limit: number) {
@@ -43,6 +42,14 @@ const engine = {
     push({ type: 'text', id: read(id, idLength, 128), text: read(text, length).slice(0, 200) }),
   load_scene: (pointer: number, length: number) => push({ type: 'scene', id: read(pointer, length, 128) }),
   play_sound: (pointer: number, length: number) => push({ type: 'sound', id: read(pointer, length, 128) }),
+  object_position: (pointer: number, length: number, axis: number) => {
+    const id = read(pointer, length, 512);
+    return payload?.positions.find(entry => entry[0] === id)?.[1][axis] ?? NaN;
+  },
+  set_object_position: (pointer: number, length: number, x: number, y: number, z: number) =>
+    push({ type: 'setPosition', id: read(pointer, length, 512), x, y, z }),
+  move_object: (pointer: number, length: number, x: number, y: number, z: number) =>
+    push({ type: 'moveObject', id: read(pointer, length, 512), x, y, z }),
   position: (axis: number) => payload?.position[axis] ?? 0,
   is_pressed: (pointer: number, length: number) => Number(payload?.keys.includes(read(pointer, length, 64)) ?? false),
   property_number: (pointer: number, length: number, fallback: number) => {

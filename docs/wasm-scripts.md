@@ -28,6 +28,8 @@ C#の選択肢でも同じWasm ABIを使います。C#ツールチェーンが�
 | `move` | `(f64 x, f64 y, f64 z)`。相対移動 |
 | `log`、`play_sound`、`load_scene` | `(i32 ptr, i32 len)`。文字列、素材ID、シーンID |
 | `set_text` | `(i32 idPtr, i32 idLen, i32 textPtr, i32 textLen)` |
+| `object_position` | `(i32 idPtr, i32 idLen, i32 axis) -> f64`。現在のシーンのローカル座標。対象や軸が不正な場合はNaN。 |
+| `set_object_position`、`move_object` | `(i32 idPtr, i32 idLen, f64 x, f64 y, f64 z)`。対象のローカル座標を設定、または指定量を加算。 |
 | `position` | `(i32 axis) -> f64`。0、1、2でXYZ |
 | `is_pressed` | `(i32 ptr, i32 len) -> i32`。例 `KeyW` |
 | `property_number` | `(i32 ptr, i32 len, f64 fallback) -> f64` |
