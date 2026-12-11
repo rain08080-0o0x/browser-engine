@@ -11,6 +11,7 @@ const transform = z.object({
 const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('spawn'), id, templateId: id, transform }),
   z.object({ type: z.literal('destroy'), id }),
+  z.object({ type: z.literal('jump'), height: z.number().positive().max(100) }),
   z.object({ type: z.literal('velocity'), x: z.number().min(-20).max(20), z: z.number().min(-20).max(20) }),
   z.object({ type: z.literal('setPosition'), id, x: coordinate, y: coordinate, z: coordinate }),
   z.object({ type: z.literal('moveObject'), id, x: axis, y: axis, z: axis }),
@@ -28,6 +29,7 @@ export type ScriptCommand = z.infer<typeof command>;
 type EventName = 'onSpawn' | 'onStart' | 'onUpdate' | 'onAction' | 'onTriggerEnter' | 'onDestroy';
 export type ScriptPayload = {
   objectId: string;
+  grounded: boolean;
   position: number[];
   positions: Array<[string, number[]]>;
   keys: string[];

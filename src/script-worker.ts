@@ -17,6 +17,8 @@ const __run = (() => {
   let serial = 0;
   const push = command => { if (commands && commands.length < 32) commands.push(command); };
   const api = Object.freeze({
+    jump: height => push({ type: 'jump', height }),
+    isGrounded: () => state?.grounded ?? false,
     setMoveVelocity: (x, z) => push({ type: 'velocity', x, z }),
     move: (x, y, z) => push({ type: 'move', x, y, z }),
     log: text => push({ type: 'log', text: String(text).slice(0, 512) }),

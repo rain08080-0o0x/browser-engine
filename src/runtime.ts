@@ -96,6 +96,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     const nodes = current?.nodes;
     return {
       objectId: id,
+      grounded: current?.grounded(id) ?? false,
       position: nodes?.get(id)?.position.asArray() ?? [0, 0, 0],
       positions: nodes ? Array.from(nodes, ([nodeId, node]) => [nodeId, node.position.asArray()]) : [],
       keys: [...keys],
@@ -200,6 +201,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     switch (command.type) {
       case 'spawn': spawn(command); break;
       case 'destroy': destroy(command.id); break;
+      case 'jump': current?.jump(id, command.height); break;
       case 'velocity':
         if (!document.hidden && document.activeElement === canvas) {
           velocities.set(id, new Vector3(command.x, 0, command.z));

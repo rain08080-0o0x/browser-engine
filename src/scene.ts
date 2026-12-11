@@ -176,6 +176,8 @@ export function createScene(
       scene, nodes, cameras, ready: Promise.all(pending),
       add,
       remove(id: string) { cleanup.get(id)?.(); },
+      grounded: (id: string) => physics?.grounded(id) ?? false,
+      jump: (id: string, height: number) => physics?.jump(id, height),
       update: physics?.step ?? (() => {}),
       dispose,
     };

@@ -153,3 +153,20 @@ function onDestroy(id) {
 ```
 
 `onDestroy(id)` では削除時点の位置を読めます。上の位置はローカル座標なので、エフェクト例は親がないオブジェクト向けです。再生停止・シーン切替時にも破棄処理は呼ばれますが、終了するシーンに生成や位置変更は反映されません。再生中の生成・削除は編集データに保存されません。
+
+### ジャンプと接地判定
+
+プレイヤーには `mode: "dynamic"` のコライダー、床には `mode: "static"` のコライダーを設定します。床の高さは自由です。公開変数に数値 `jumpHeight` を追加します。
+
+```js
+let wasSpacePressed = false;
+
+function onUpdate() {
+  const space = api.isPressed("Space");
+  const height = Math.max(0, Math.min(100, properties.jumpHeight ?? 0));
+  if (space && !wasSpacePressed && height > 0) api.jump(height);
+  wasSpacePressed = space;
+}
+```
+
+`api.jump(height)` は接地している場合に、その地点から指定の高さを目標に跳びます。床と天井にはエンジンの当たり判定が働き、空中での呼び出しは無視されます。`api.isGrounded()` で現在のコールバック開始時の接地状態を確認できます。水平移動は別に `api.setMoveVelocity(vx, vz)` で設定します（各軸は±20まで）。

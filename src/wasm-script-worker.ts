@@ -37,6 +37,8 @@ function push(command: ScriptCommand) {
 }
 
 const engine = {
+  jump: (height: number) => push({ type: 'jump', height }),
+  is_grounded: () => Number(payload?.grounded ?? false),
   set_move_velocity: (x: number, z: number) => push({ type: 'velocity', x, z }),
   move: (x: number, y: number, z: number) => push({ type: 'move', x, y, z }),
   log: (pointer: number, length: number) => push({ type: 'log', text: read(pointer, length) }),
