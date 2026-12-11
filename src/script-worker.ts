@@ -66,7 +66,7 @@ const __run = (() => {
 `;
 
 function evaluate(context: Awaited<typeof initialized>, code: string, filename: string) {
-  deadline = Date.now() + 80;
+  deadline = Date.now() + 250;
   const handle = context.unwrapResult(context.evalCode(code, filename));
   try { return context.getString(handle); } finally { handle.dispose(); }
 }
