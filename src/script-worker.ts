@@ -77,7 +77,7 @@ self.onmessage = async ({ data }) => {
     if (data.kind === 'init') {
       const properties = JSON.stringify(JSON.stringify(data.properties));
       const prefix = JSON.stringify(data.spawnPrefix);
-      evaluate(context, 'const spawnPrefix = ' + prefix + ';\n' + bootstrap + '\nconst properties = Object.freeze(JSON.parse(' + properties + '));', 'engine.js');
+      evaluate(context, 'const spawnPrefix = ' + prefix + ';\n' + bootstrap + '\nconst properties = Object.freeze(JSON.parse(' + properties + ', (_, value) => Array.isArray(value) ? Object.freeze(value) : value));', 'engine.js');
       evaluate(context, data.source, 'script.js');
       self.postMessage({ commands: [] });
     } else {

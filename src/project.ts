@@ -32,6 +32,8 @@ const component = z.discriminatedUnion('type', [
     castShadows: z.boolean().optional(), receiveShadows: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('collider'), mode: z.enum(['static', 'dynamic', 'trigger']),
     size: vec3.refine(values => values.every(value => value > 0)),
+    sizeSource: z.enum(['fixed', 'scale', 'property']).optional(),
+    sizeProperty: z.string().min(1).max(64).optional(),
     once: z.boolean().optional(), actions: actions.optional() }).strict(),
   z.object({ type: z.literal('audio'), assetId: id, loop: z.boolean(), volume: unit }).strict(),
   z.object({ type: z.literal('ui'), kind: z.enum(['text', 'button', 'image']),
@@ -39,7 +41,7 @@ const component = z.discriminatedUnion('type', [
     top: z.number().min(0).max(100), actions: actions.optional() }).strict(),
   z.object({ type: z.literal('script'), source: z.string().max(32_768),
     language: z.enum(['javascript', 'cpp', 'csharp']).optional(), assetId: id.optional(),
-    properties: z.record(z.string().max(64), z.union([z.string().max(1024), z.number().finite(), z.boolean()]))
+    properties: z.record(z.string().max(64), z.union([z.string().max(1024), z.number().finite(), z.boolean(), vec3]))
       .refine(value => Object.keys(value).length <= 32),
   }).strict(),
   z.object({ type: z.literal('keyboardMovement'), speed: z.number().positive().max(20) }).strict(),
@@ -87,6 +89,9 @@ const schema = z.object({
       for (const component of node.components) {
         if (component.type === 'collider' && node.parentId !== null) {
           invalid('当たり判定のあるオブジェクトはルートに配置してください。', [...path, nodeIndex, 'parentId']);
+        }
+        if (component.type === 'collider' && !resolveColliderSize(node, component)) {
+          invalid('コライダーのサイズには、各軸が正のVector3公開変数を指定してください。', [...path, nodeIndex, 'components']);
         }
         if (component.type === 'audio' && assets.get(component.assetId)?.kind !== 'audio') {
           invalid('音声素材がありません。', [...path, nodeIndex, 'components']);
@@ -149,3 +154,20 @@ export const startScene = (project: Project): SceneData =>
 export const movableNode = (project: Project) => startScene(project).nodes.find(
   item => item.components.some(c => c.type === 'keyboardMovement'),
 )!;
+
+export type Vector3Value = z.infer<typeof vec3>;
+type Script = Extract<SceneNode['components'][number], { type: 'script' }>;
+export type ScriptProperties = Script['properties'];
+export type Collider = Extract<SceneNode['components'][number], { type: 'collider' }>;
+
+export function isColliderSize(value: ScriptProperties[string] | undefined): value is Vector3Value {
+  return Array.isArray(value) && value.length === 3 && value.every(axis => Number.isFinite(axis) && axis > 0);
+}
+
+export function resolveColliderSize(node: SceneNode, collider: Collider): Vector3Value | undefined {
+  if (collider.sizeSource === 'scale') return node.transform.scale;
+  if (collider.sizeSource !== 'property') return collider.size;
+  const script = node.components.find(component => component.type === 'script');
+  const value = collider.sizeProperty ? script?.properties[collider.sizeProperty] : undefined;
+  return isColliderSize(value) ? value : undefined;
+}

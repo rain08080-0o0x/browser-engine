@@ -2,7 +2,7 @@
 
 オブジェクトのインスペクターで「ゲームスクリプト」を開き、JavaScript、C++、C#から選びます。JavaScriptは直接入力できます。C++とC#の選択肢は、以下のABIに合う単体のコンパイル済み `.wasm` を使います。「素材を追加」で読み込み、スクリプト欄でその素材を選んで適用します。
 
-速度など編集時に変えたい値は「公開変数」に名前、型、値を追加します。数値、文字列、真偽値を保存でき、同じスクリプトを使うオブジェクトごとに異なる値を設定できます。JavaScriptでは `properties.speed` のように読み、Wasmでは下記APIを使います。タイマーや途中経過など実行中の状態はコード内の変数で管理します。
+速度など編集時に変えたい値は「公開変数」に名前、型、値を追加します。数値、文字列、真偽値、Vector3（XYZ）を保存でき、同じスクリプトを使うオブジェクトごとに異なる値を設定できます。JavaScriptでは `properties.speed` のように読み、Wasmでは下記APIを使います。タイマーや途中経過など実行中の状態はコード内の変数で管理します。
 
 ## C++のビルド例
 
@@ -38,6 +38,7 @@ C#の選択肢でも同じWasm ABIを使います。C#ツールチェーンが�
 | `position` | `(i32 axis) -> f64`。0、1、2でXYZ |
 | `is_pressed` | `(i32 ptr, i32 len) -> i32`。例 `KeyW` |
 | `property_number` | `(i32 ptr, i32 len, f64 fallback) -> f64` |
+| `property_vector` | `(i32 ptr, i32 len, i32 axis, f64 fallback) -> f64`。軸0、1、2でXYZ。 |
 | `property_bool` | `(i32 ptr, i32 len, i32 fallback) -> i32` |
 | `property_text` | `(i32 namePtr, i32 nameLen, i32 outPtr, i32 capacity) -> i32` |
 | `event_text` | `(i32 outPtr, i32 capacity) -> i32` |

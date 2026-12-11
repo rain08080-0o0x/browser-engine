@@ -123,3 +123,7 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 .transform-row input::-webkit-inner-spin-button { appearance: none; }
 .transform-row input:read-only { cursor: ew-resize; touch-action: none; }
 .transform-hint { display: block; margin-top: 6px; color: #bdd0e8; }
+.script-vector, .collider-dimensions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.script-vector { grid-column: 1 / -1; }
+.script-vector input, .collider-dimensions input { box-sizing: border-box; min-width: 0; width: 100%; }
+#components fieldset select { min-width: 0; max-width: 100%; }

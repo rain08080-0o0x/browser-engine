@@ -1,3 +1,4 @@
+import type { ScriptProperties } from './project';
 import JavaScriptWorker from './script-worker.ts?worker&inline';
 import WasmWorker from './wasm-script-worker.ts?worker&inline';
 import { z } from 'zod';
@@ -39,7 +40,7 @@ export type ScriptPayload = {
 };
 
 export function createScriptHost(
-  source: string | Uint8Array<ArrayBuffer>, properties: Record<string, string | number | boolean>,
+  source: string | Uint8Array<ArrayBuffer>, properties: ScriptProperties,
   apply: (command: ScriptCommand) => void, diagnostic: (message: string) => void,
 ) {
   const worker = typeof source === 'string'

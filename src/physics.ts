@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { GameAction, SceneNode } from './project';
+import { resolveColliderSize, type GameAction, type SceneNode } from './project';
 
 const gravity = 9.81;
 const contactEpsilon = 1e-6;
@@ -12,9 +12,10 @@ export function createPhysics(input: () => Vector3,
   function makeBody(source: SceneNode, node: TransformNode) {
     const collider = source.components.find(component => component.type === 'collider');
     const movement = source.components.find(component => component.type === 'keyboardMovement');
+    const size = collider && resolveColliderSize(source, collider);
     return {
       node, collider, movement, velocityY: 0, consumed: false,
-      halfSize: collider ? Vector3.FromArray(collider.size).scaleInPlace(0.5) : Vector3.Zero(),
+      halfSize: size ? Vector3.FromArray(size).scaleInPlace(0.5) : Vector3.Zero(),
     };
   }
   type Body = ReturnType<typeof makeBody>;

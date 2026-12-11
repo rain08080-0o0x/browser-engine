@@ -1,12 +1,12 @@
 import type { ScriptCommand, ScriptPayload } from './script-host';
 
-type Variable = string | number | boolean;
+import type { ScriptProperties } from './project';
 const eventNames = new Set(['onSpawn', 'onStart', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy']);
 const memory = new WebAssembly.Memory({ initial: 2, maximum: 64 });
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 let instance: WebAssembly.Instance | undefined;
-let properties: Record<string, Variable> = Object.create(null);
+let properties: ScriptProperties = Object.create(null);
 let payload: ScriptPayload | undefined;
 let commands: ScriptCommand[] = [];
 let spawnPrefix = "";
@@ -73,6 +73,10 @@ const engine = {
   property_number: (pointer: number, length: number, fallback: number) => {
     const value = properties[read(pointer, length, 256)];
     return typeof value === 'number' ? value : fallback;
+  },
+  property_vector: (pointer: number, length: number, axis: number, fallback: number) => {
+    const value = properties[read(pointer, length, 256)];
+    return Array.isArray(value) ? value[axis] ?? fallback : fallback;
   },
   property_bool: (pointer: number, length: number, fallback: number) => {
     const value = properties[read(pointer, length, 256)];

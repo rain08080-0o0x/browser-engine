@@ -1,3 +1,4 @@
+import { createColliderSettings } from './collider-inspector';
 import { createVariableFields } from './script-variables';
 import type { Asset, SceneNode } from './project';
 
@@ -80,6 +81,11 @@ export function renderComponents(
       list.append(item);
     }
     form.append(list);
+  }
+  const collider = node.components.find(component => component.type === 'collider');
+  if (collider) {
+    details.append(createColliderSettings(collider, node.transform.scale, script?.properties ?? {},
+      next => apply(node.components.map(component => component === collider ? next : component))));
   }
   details.append(form);
   const scriptDetails = document.createElement('details');
