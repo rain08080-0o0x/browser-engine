@@ -1,3 +1,5 @@
+import JavaScriptWorker from './script-worker.ts?worker&inline';
+import WasmWorker from './wasm-script-worker.ts?worker&inline';
 import { z } from 'zod';
 
 const axis = z.number().finite().min(-100).max(100);
@@ -41,8 +43,8 @@ export function createScriptHost(
   apply: (command: ScriptCommand) => void, diagnostic: (message: string) => void,
 ) {
   const worker = typeof source === 'string'
-    ? new Worker(new URL('./script-worker.ts', import.meta.url), { type: 'module' })
-    : new Worker(new URL('./wasm-script-worker.ts', import.meta.url), { type: 'module' });
+    ? new JavaScriptWorker()
+    : new WasmWorker();
   const events: Array<{ name: EventName; payload: () => ScriptPayload }> = [];
   let inFlight = true;
   let finished = false;
@@ -73,7 +75,8 @@ export function createScriptHost(
     timer = setTimeout(() => fail('実行がタイムアウトしました。'), 500);
     worker.postMessage({ kind: 'event', name: event.name, payload: event.payload() });
   }
-  worker.onerror = event => fail(event.message || 'Workerを起動できません。');
+  worker.onerror = event => fail(event.message ||
+    'ゲームスクリプトを読み込めません。編集内容を保存し、最新版へ再読み込みしてから再生してください。');
   worker.onmessage = ({ data }) => {
     if (finished) return;
     clearTimeout(timer);

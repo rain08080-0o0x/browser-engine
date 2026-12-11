@@ -1,7 +1,8 @@
-import { getQuickJS } from 'quickjs-emscripten';
+import browserQuickJs from '@jitl/quickjs-singlefile-browser-release-sync';
+import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
 
 let deadline = 0;
-const initialized = getQuickJS().then(quickJS => {
+const initialized = newQuickJSWASMModuleFromVariant(browserQuickJs).then(quickJS => {
   const runtime = quickJS.newRuntime();
   runtime.setMemoryLimit(8 * 1024 * 1024);
   runtime.setMaxStackSize(256 * 1024);
