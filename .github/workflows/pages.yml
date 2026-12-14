@@ -24,10 +24,20 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
       - run: npm ci
       - run: npm run build
       - run: node scripts/package-win.mjs --template
-      - run: node scripts/publish-template.mjs
       - name: Build C++ script example
         run: |
           if ! command -v clang++ >/dev/null || ! command -v wasm-ld >/dev/null; then
@@ -38,6 +48,19 @@ jobs:
           clang++ --target=wasm32-unknown-unknown -Oz -nostdlib \
             -Wl,--no-entry -Wl,--import-memory -Wl,--initial-memory=131072 -Wl,--max-memory=4194304 \
             -o dist/examples/wasmdemo.wasm examples/wasm-script.cpp
+      - name: Build and verify Android APK template
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          mkdir -p android/app/build/player-assets/www
+          cp -a dist/. android/app/build/player-assets/www/
+          gradle -p android :app:assembleRelease
+          template="dist/android/$VITE_WINDOWS_TEMPLATE_VERSION/template.apk"
+          mkdir -p "$(dirname "$template")"
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk "$template"
+          node scripts/package-sample.mjs
+          node scripts/smoke-android.mjs "$template" out/IslandBeacon-project.zip out/IslandBeacon.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/IslandBeacon.apk
+      - run: node scripts/publish-template.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

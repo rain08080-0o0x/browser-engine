@@ -1,10 +1,10 @@
-import { Zip, ZipPassThrough } from 'fflate';
+import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import type { AssetFiles, Project } from './project';
 
 const centralSignature = 0x02014b50;
 const endSignature = 0x06054b50;
 
-async function directoryOf(zip: Blob) {
+export async function directoryOf(zip: Blob) {
   const tailStart = Math.max(0, zip.size - 65_557);
   const tail = new DataView(await zip.slice(tailStart).arrayBuffer());
   for (let offset = tail.byteLength - 22; offset >= 0; offset--) {
@@ -18,10 +18,10 @@ async function directoryOf(zip: Blob) {
         start + size !== tailStart + offset || size > 8 * 1024 * 1024) break;
     return { count, start, size };
   }
-  throw new Error('WindowsテンプレートZIPの形式が不正です。');
+  throw new Error('テンプレートのZIP形式が不正です。');
 }
 
-async function zipGameEntries(entries: AssetFiles, signal?: AbortSignal) {
+async function zipGameEntries(entries: AssetFiles, signal: AbortSignal | undefined, deflate: boolean) {
   const chunks: Blob[] = [];
   const zipper = new Zip((error, chunk) => {
     if (error) throw error;
@@ -30,7 +30,7 @@ async function zipGameEntries(entries: AssetFiles, signal?: AbortSignal) {
   const blockSize = 4 * 1024 * 1024;
   try {
     for (const [name, bytes] of Object.entries(entries)) {
-      const entry = new ZipPassThrough(name);
+      const entry = deflate ? new ZipDeflate(name, { level: 0 }) : new ZipPassThrough(name);
       zipper.add(entry);
       if (!bytes.length) entry.push(bytes, true);
       for (let offset = 0; offset < bytes.length; offset += blockSize) {
@@ -49,16 +49,16 @@ async function zipGameEntries(entries: AssetFiles, signal?: AbortSignal) {
   }
 }
 
-export async function addProjectToTemplate(template: Blob, project: Project, files: AssetFiles, signal?: AbortSignal) {
+export async function addProjectToTemplate(template: Blob, project: Project, files: AssetFiles, signal?: AbortSignal, prefix = 'runtime/resources/app/dist/', deflate = false) {
   const entries: AssetFiles = {
-    'resources/app/dist/game.json': new TextEncoder().encode(JSON.stringify(project)),
+    [prefix + 'game.json']: new TextEncoder().encode(JSON.stringify(project)),
   };
   for (const asset of project.assets) {
     const bytes = files[asset.sha256];
     if (!bytes || bytes.length !== asset.size) throw new Error(`素材が不足しています: ${asset.name}`);
-    entries['resources/app/dist/assets/' + asset.sha256] = bytes;
+    entries[prefix + 'assets/' + asset.sha256] = bytes;
   }
-  const additional = await zipGameEntries(entries, signal);
+  const additional = await zipGameEntries(entries, signal, deflate);
   const base = await directoryOf(template);
   const extra = await directoryOf(additional);
   const mergedCount = base.count + extra.count;

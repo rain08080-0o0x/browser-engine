@@ -1,6 +1,6 @@
 # Browser Engine
 
-ブラウザで小さな3Dゲームを制作し、Windows x64向けに出力するゲームエンジンです。
+ブラウザで小さな3Dゲームを制作し、Windows x64・Android向けに出力するゲームエンジンです。
 
 - [開発計画とタスク一覧](docs/plan.md)
 - [設計書](docs/design.md)
@@ -20,7 +20,7 @@ npm run dev
 
 画面に表示されたURLを開き、X/Y/Zを変更して「座標を適用」します。「再生」中はWASDまたは矢印キーで移動し、「停止」で編集時の座標に戻ります。「プロジェクトを保存」でZIPを取得し、「プロジェクトを読み込む」で復元できます。旧版のJSONも読み込めます。
 
-Windows x64用プレイヤーを作成します。Linuxで実行する場合は `zip` が必要です。初回の梱包ではElectronのダウンロードにネット接続を使います。
+Windows x64用プレイヤーを作成します。梱包にはGoが必要です。Linuxで実行する場合は `zip` も必要です。初回の梱包ではElectronのダウンロードにネット接続を使います。
 
 ```sh
 npm run package:win
@@ -75,13 +75,17 @@ function onUpdate() {
 
 スクリプトはQuickJS WASM内で実行し、Workerとの間でデータだけを渡します。スクリプトからDOM・ネットワーク・ファイルに直接アクセスするAPIはありません。例外や時間制限を超えたスクリプトは停止し、エディタにエラーを表示します。
 
-## タスク10 — Windows出力
+## Windows・Androidへの出力
 
-[エディタ](https://rain08080-0o0x.github.io/browser-engine/)の「Windows出力」を押します。実行環境の取得と照合が終わったら、「ZIPを保存」を押して `BrowserEngineGame-win-x64.zip` をダウンロードします。スマホでも同じ操作ができ、端末がファイル共有に対応している場合は「共有・ファイルに保存」も選べます。Windows 11 x64でZIPをすべて展開し、`BrowserEngineDemo.exe` を起動してください。
+[エディタ](https://rain08080-0o0x.github.io/browser-engine/)の「出力先」で「Windows ZIP」か「Android APK」を選び、「ビルド」を押します。作成後に「ZIPを保存」または「APKを保存」を押します。
 
-GitHub Actionsがエディタのコミットに対応するElectronテンプレートをビルドして、GitHub Pagesで配信します。プロジェクトと素材はブラウザ内でテンプレートに結合します。出力対象はボタンを押した時点の内容です。テンプレート取得中は進捗が表示され、中止した場合は出力ボタンからやり直せます。
+- **Windows ZIP** をすべて展開し、直下の `BrowserEngineDemo.exe` を開きます。実行環境は `runtime`、ライセンスは `licenses` に入っています。
+- **Android APK** をAndroid 7.0以降の端末で開き、必要に応じてダウンロード元アプリからのインストールを許可します。移動用の画面スティックはWASD、ジャンプとダッシュはSpaceと左Shiftとしてスクリプトに渡ります。ボタンの動作はゲーム側の実装に従います。
+- Android版は試遊用の共通アプリIDを使います。別ゲームも同じアプリとして扱われるため、1本ずつインストールしてください。APKの署名鍵はビルドしたブラウザに保存されます。同じブラウザデータで再ビルドすれば上書き更新できます。鍵が変わった場合は旧APKのアプリをアンインストールするとインストールできます。
 
-ローカルで同じ出力経路を検証する場合は `npm run build`、`node scripts/package-win.mjs --template`、`node scripts/publish-template.mjs` の順に実行し、`npx vite preview` で配信します。素材付きプロジェクトのCLI梱包も引き続き利用できます。
+GitHub Actionsがテンプレートを作り、GitHub Pagesで配信します。プロジェクトと素材の結合、APKの署名はブラウザ内で行います。出力対象はビルドボタンを押した時点の内容です。
+
+ローカルでWindows出力経路を検証する場合は `npm run build`、`node scripts/package-win.mjs --template`、`node scripts/publish-template.mjs` の順に実行し、`npx vite preview` で配信します。
 
 ## タスク11・12 — サンプルと検証
 

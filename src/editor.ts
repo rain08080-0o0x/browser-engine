@@ -1,3 +1,4 @@
+import { touchGameplay } from './touch-controls';
 import { enableTransformInput } from './transform-input';
 import { enableHierarchyDrag } from './hierarchy-drag';
 import { createGameUi } from './game-ui';
@@ -291,7 +292,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     element('inspector').hidden = playing;
     element('assets-panel').hidden = playing;
     element<HTMLButtonElement>('sample').disabled = playing;
-    status.textContent = playing ? 'WASD または矢印キーで移動' : project.name;
+    status.textContent = playing ? (touchGameplay ? '画面のスティックで移動' : 'WASD または矢印キーで移動') : project.name;
     renderEditorUi();
     if (playing) canvas.focus({ preventScroll: true });
     else {
@@ -517,7 +518,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   const exportResult = element('export-result');
   const download = element<HTMLAnchorElement>('export-download');
   const share = element<HTMLButtonElement>('export-share');
-  const exportFilename = download.download;
+  const buildTarget = element<HTMLSelectElement>('build-target');
   let exportUrl: string | undefined;
   let exporting: AbortController | undefined;
   function clearExport() {
@@ -541,19 +542,26 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     exporting = controller;
     clearExport();
     exportButton.disabled = true;
+    buildTarget.disabled = true;
+    const android = buildTarget.value === 'android';
+    const exportFilename = android ? 'BrowserEngineGame.apk' : 'BrowserEngineGame-win-x64.zip';
+    const format = android ? 'APK' : 'ZIP';
     cancelExport.hidden = false;
     exportStatus.hidden = false;
     const snapshot = project;
     const bytes = selectedFiles();
     try {
-      const { exportWindows } = await import('./windows-export');
-      const result = await exportWindows(snapshot, bytes, controller.signal, message => {
+      const generator = android
+        ? (await import('./android-export')).exportAndroid
+        : (await import('./windows-export')).exportWindows;
+      const result = await generator(snapshot, bytes, controller.signal, message => {
         exportStatus.textContent = message;
       });
+      download.download = exportFilename;
       exportUrl = URL.createObjectURL(result);
       download.href = exportUrl;
       const size = (result.size / (1024 * 1024)).toFixed(1);
-      download.textContent = `ZIPを保存 (${size} MiB)`;
+      download.textContent = `${format}を保存 (${size} MiB)`;
       exportResult.hidden = false;
       if (navigator.canShare && navigator.share) {
         const shareData = { files: [new File([result], exportFilename, { type: result.type })] };
@@ -563,19 +571,20 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
             try { await navigator.share(shareData); }
             catch (error) {
               if (!(error instanceof DOMException && error.name === 'AbortError')) {
-                exportStatus.textContent = '共有できませんでした。「ZIPを保存」を使ってください。';
+                exportStatus.textContent = '共有できませんでした。ダウンロード用のリンクを使ってください。';
               }
             }
           };
         }
       }
-      exportStatus.textContent = 'Windows用ZIPの作成が完了しました';
+      exportStatus.textContent = `${format}の作成が完了しました`;
     } catch (error) {
-      exportStatus.textContent = controller.signal.aborted ? 'Windows出力を中止しました' :
-        `Windows出力失敗 — ${error instanceof Error ? error.message : String(error)}`;
+      exportStatus.textContent = controller.signal.aborted ? 'ビルドを中止しました' :
+        `ビルド失敗 — ${error instanceof Error ? error.message : String(error)}`;
     } finally {
       exporting = undefined;
       exportButton.disabled = false;
+      buildTarget.disabled = false;
       cancelExport.hidden = true;
     }
   };

@@ -13,7 +13,13 @@
         <button id="redo">やり直す</button>
         <button id="sample">サンプルを開く</button>
         <button id="play">再生</button>
-        <button id="export-win">Windows出力</button>
+        <label id="build-target-label">出力先
+          <select id="build-target" aria-label="出力先">
+            <option value="windows">Windows ZIP</option>
+            <option value="android">Android APK</option>
+          </select>
+        </label>
+        <button id="export-win">ビルド</button>
         <button id="cancel-export" hidden>出力を中止</button>
         <button id="save">プロジェクトを保存</button>
         <label class="file">プロジェクトを読み込む<input id="open" type="file" accept=".zip,.json"></label>
@@ -56,6 +62,13 @@
         <canvas id="viewport" tabindex="0" aria-label="3D ビュー"></canvas>
         <div id="editor-ui" aria-hidden="true" inert hidden></div>
         <div id="game-ui" hidden></div>
+        <div id="touch-controls" hidden>
+          <div class="touch-stick" role="group" aria-label="移動" data-stick><span></span></div>
+          <div class="touch-actions">
+            <button type="button" tabindex="-1" data-key="ShiftLeft">ダッシュ</button>
+            <button type="button" tabindex="-1" data-key="Space">ジャンプ</button>
+          </div>
+        </div>
       </div>
       <aside id="inspector" hidden>
         <h2>インスペクター</h2>

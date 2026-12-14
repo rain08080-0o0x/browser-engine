@@ -3,6 +3,7 @@ import './style.css';
 import demo from './demo.json';
 import { parseProject, type AssetFiles } from './project';
 import { createRuntime } from './runtime';
+import { touchGameplay } from './touch-controls';
 import { element, startEditor } from './editor';
 
 const status = element('status');
@@ -10,6 +11,7 @@ const canvas = element<HTMLCanvasElement>('viewport');
 const player = new URLSearchParams(location.search).get('mode') === 'player';
 
 async function start() {
+  if (player && touchGameplay) document.body.classList.add('touch-player');
   let project = parseProject(demo);
   const files: AssetFiles = Object.create(null);
   if (player) {
@@ -25,7 +27,7 @@ async function start() {
   const runtime = createRuntime(canvas);
   if (player) {
     await runtime.load(project, true, files).ready;
-    status.textContent = 'WASD または矢印キーで箱を操作';
+    status.textContent = touchGameplay ? '' : 'WASD または矢印キーで箱を操作';
     canvas.focus({ preventScroll: true });
     canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }));
   } else {

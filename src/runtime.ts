@@ -7,6 +7,7 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { startScene, type Project, type AssetFiles } from './project';
 import { createScene } from './scene';
+import { createTouchControls } from './touch-controls';
 
 export function createRuntime(canvas: HTMLCanvasElement) {
   const engine = new Engine(canvas, true);
@@ -40,9 +41,13 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     document.getElementById('diagnostics')!.hidden = false;
   }
   const keys = new Set<string>();
+  const touch = createTouchControls(document.getElementById('touch-controls')!, () => {
+    canvas.focus({ preventScroll: true });
+    startAudio();
+  });
   const velocities = new Map<string, Vector3>();
   const movementKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
-  const pressed = (...codes: string[]) => Number(codes.some(code => keys.has(code)));
+  const pressed = (...codes: string[]) => Number(codes.some(code => keys.has(code) || touch.keys.has(code)));
   function movement() {
     const x = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft');
     const z = pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown');
@@ -55,7 +60,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     keys.add(event.code);
   }
   const onKeyUp = (event: KeyboardEvent) => { keys.delete(event.code); };
-  const clearKeys = () => { keys.clear(); velocities.clear(); };
+  const clearKeys = () => { keys.clear(); touch.reset(); velocities.clear(); };
   canvas.addEventListener('keydown', onKeyDown);
   canvas.addEventListener('blur', clearKeys);
   window.addEventListener('keyup', onKeyUp);
@@ -99,7 +104,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       grounded: current?.grounded(id) ?? false,
       position: nodes?.get(id)?.position.asArray() ?? [0, 0, 0],
       positions: nodes ? Array.from(nodes, ([nodeId, node]) => [nodeId, node.position.asArray()]) : [],
-      keys: [...keys],
+      keys: Array.from(new Set([...keys, ...touch.keys])),
       argument,
     };
   }
@@ -242,6 +247,9 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     score = 0;
     audioStarted = false;
     running = playing;
+    touch.show(playing && source.nodes.some(node => node.components.some(component => component.type === 'keyboardMovement') ||
+      (node.components.some(component => component.type === 'script') && node.components.some(component =>
+        component.type === 'mesh' || (component.type === 'collider' && component.mode === 'dynamic')))));
     controlledNodeId = playing ? source.nodes.find(node =>
       node.components.some(component => component.type === 'keyboardMovement'))?.id ??
       source.nodes.find(node => node.components.some(component => component.type === 'script') &&
@@ -287,6 +295,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     load,
     dispose() {
       observer.disconnect();
+      touch.dispose();
       canvas.removeEventListener('pointerdown', startAudio);
       canvas.removeEventListener('keydown', onKeyDown);
       canvas.removeEventListener('blur', clearKeys);

@@ -14,8 +14,10 @@
     "@babylonjs/core": "^9.39.0",
     "@babylonjs/loaders": "^9.39.0",
     "@jitl/quickjs-singlefile-browser-release-sync": "^0.32.0",
+    "@peculiar/x509": "^3.1.0",
     "fflate": "^0.8.4",
     "quickjs-emscripten-core": "^0.32.0",
+    "reflect-metadata": "^0.2.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

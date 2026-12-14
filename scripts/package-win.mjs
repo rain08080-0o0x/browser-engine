@@ -1,5 +1,5 @@
 import { packager } from '@electron/packager';
-import { cp, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -34,12 +34,24 @@ try {
     electronVersion: electron.version, out: output, overwrite: true, asar: false,
     win32metadata: process.platform === 'win32' ? { ProductName: 'Browser Engine Demo' } : undefined,
   });
+  const bundle = join(staging, 'bundle');
+  const runtime = join(bundle, 'runtime');
+  const licenses = join(bundle, 'licenses');
+  await mkdir(licenses, { recursive: true });
+  await rename(directory, runtime);
+  for (const name of await readdir(runtime)) {
+    if (/^LICENSE/i.test(name)) await rename(join(runtime, name), join(licenses, name));
+  }
+  execFileSync('go', ['build', '-trimpath', '-ldflags=-H=windowsgui -s -w',
+    '-o', join(bundle, 'BrowserEngineDemo.exe'), 'desktop/launcher.go'], {
+    env: { ...process.env, GOOS: 'windows', GOARCH: 'amd64', CGO_ENABLED: '0' }, stdio: 'inherit',
+  });
   const archive = join(output, template ? 'BrowserEngineTemplate-win-x64.zip' : 'BrowserEngineDemo-win-x64.zip');
   await rm(archive, { force: true });
   if (process.platform === 'win32') {
-    execFileSync('tar.exe', ['-a', '-c', '-f', archive, '-C', directory, '.'], { stdio: 'inherit' });
+    execFileSync('tar.exe', ['-a', '-c', '-f', archive, '-C', bundle, '.'], { stdio: 'inherit' });
   } else {
-    execFileSync('zip', ['-qr', archive, '.'], { cwd: directory, stdio: 'inherit' });
+    execFileSync('zip', ['-qr', archive, '.'], { cwd: bundle, stdio: 'inherit' });
   }
   console.log(archive);
 } finally {

@@ -19,6 +19,10 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
       - run: npm ci
       - run: node scripts/package-sample.mjs
       - run: npm run package:win -- out/IslandBeacon-project.zip
@@ -27,6 +31,8 @@ jobs:
         run: |
           $game = Join-Path $env:RUNNER_TEMP '島のビーコン Windows x64'
           Expand-Archive -LiteralPath out/BrowserEngineDemo-win-x64.zip -DestinationPath $game
+          $entries = (Get-ChildItem -LiteralPath $game -Name | Sort-Object) -join ','
+          if ($entries -ne 'BrowserEngineDemo.exe,licenses,runtime') { throw "Unexpected ZIP root: $entries" }
           node scripts/smoke-island.mjs --player (Join-Path $game 'BrowserEngineDemo.exe')
       - uses: actions/upload-artifact@v4
         with:
