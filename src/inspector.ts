@@ -4,6 +4,7 @@ import { createVariableFields } from './script-variables';
 import type { Asset, SceneNode } from './project';
 
 type Component = SceneNode['components'][number];
+type ApplyMode = 'components' | 'collider' | 'script' | 'remove-script';
 
 export function componentTemplate(kind: Component['type']): Component {
   switch (kind) {
@@ -21,7 +22,7 @@ export function componentTemplate(kind: Component['type']): Component {
 
 export function renderComponents(
   panel: HTMLElement, node: SceneNode, assets: Asset[], activeCameraId: string,
-  apply: (components: unknown, activate?: boolean) => void,
+  apply: (mode: ApplyMode, activate?: boolean) => void,
 ) {
   const details = document.createElement('details');
   details.open = panel.querySelector('details')?.open ?? false;
@@ -36,18 +37,8 @@ export function renderComponents(
   input.value = JSON.stringify(node.components.filter(component => component.type !== 'script'), null, 2);
   const save = document.createElement('button');
   save.textContent = '設定を適用';
-  const submit = (activate = false) => {
-    try {
-      const components: unknown = JSON.parse(input.value);
-      if (!Array.isArray(components)) throw new Error();
-      apply(script ? [...components, script] : components, activate);
-      input.setCustomValidity('');
-    } catch {
-      input.setCustomValidity('JSONの構文を確認してください。');
-      input.reportValidity();
-    }
-  };
-  form.onsubmit = event => { event.preventDefault(); submit(); };
+  let initialComponents = input.value;
+  form.onsubmit = event => { event.preventDefault(); apply('components'); };
   input.oninput = () => input.setCustomValidity('');
   form.append(input, save);
   const select = document.createElement('select');
@@ -71,7 +62,7 @@ export function renderComponents(
     const useCamera = document.createElement('button');
     useCamera.type = 'button';
     useCamera.textContent = 'ゲームカメラに指定';
-    useCamera.onclick = () => submit(true);
+    useCamera.onclick = () => apply('components', true);
     form.append(useCamera);
   }
   if (assets.length) {
@@ -84,10 +75,8 @@ export function renderComponents(
     form.append(list);
   }
   const collider = node.components.find(component => component.type === 'collider');
-  if (collider) {
-    details.append(createColliderSettings(collider, node.transform.scale, script?.properties ?? {},
-      next => apply(node.components.map(component => component === collider ? next : component))));
-  }
+  const colliderSettings = collider && createColliderSettings(collider, node.transform.scale, script?.properties ?? {}, () => apply('collider'));
+  if (colliderSettings) details.append(colliderSettings.form);
   details.append(form);
   const scriptDetails = document.createElement('details');
   scriptDetails.open = panel.querySelectorAll('details')[1]?.open ?? false;
@@ -125,24 +114,75 @@ export function renderComponents(
   const scriptForm = document.createElement('form');
   const applyScript = document.createElement('button');
   applyScript.textContent = 'スクリプトを適用';
-  scriptForm.onsubmit = event => {
-    event.preventDefault();
-    const properties = fields.read();
-    if (!properties) return;
-    const compiled = language.value !== 'javascript';
-    apply([...node.components.filter(component => component.type !== 'script'), {
-      type: 'script', language: language.value, source: code.value, properties,
-      ...(compiled ? { assetId: assetPick.value } : {}),
-    }]);
-  };
+  scriptForm.onsubmit = event => { event.preventDefault(); apply('script'); };
   scriptForm.append(language, codeEditor.open, codeEditor.dialog, assetPick, hint, fields.element, applyScript);
   if (script) {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'スクリプトを削除';
-    remove.onclick = () => apply(node.components.filter(component => component.type !== 'script'));
+    remove.onclick = () => apply('remove-script');
     scriptForm.append(remove);
   }
   scriptDetails.append(scriptSummary, scriptForm);
-  panel.replaceChildren(details, scriptDetails);
+  const scriptSnapshot = () => JSON.stringify([language.value, assetPick.value, code.value, fields.snapshot()]);
+  let initialScript = scriptSnapshot();
+  const componentsPending = () => input.value !== initialComponents;
+  const scriptPending = () => scriptSnapshot() !== initialScript;
+
+  return {
+    show(currentAssets: Asset[]) {
+      const chosenAsset = assetPick.value;
+      assetPick.length = 1;
+      for (const asset of currentAssets) {
+        if (asset.kind === 'wasm') assetPick.add(new Option(asset.name, asset.id));
+      }
+      assetPick.value = chosenAsset;
+      panel.replaceChildren(details, scriptDetails);
+    },
+    accept(mode: ApplyMode) {
+      if (mode === 'components') initialComponents = input.value;
+      else if (mode === 'collider') colliderSettings?.accept();
+      else initialScript = scriptSnapshot();
+    },
+    hasPending: () => componentsPending() || scriptPending() || Boolean(colliderSettings?.hasPending()),
+    read(current: Component[], mode?: ApplyMode): Component[] {
+      let next = current;
+      let currentScript = next.find(component => component.type === 'script');
+      if ((!mode || mode === 'components') && componentsPending()) {
+        let data: unknown;
+        try { data = JSON.parse(input.value); } catch { /* reported below */ }
+        if (!Array.isArray(data)) {
+          details.open = true;
+          throw new Error('コンポーネントJSONを配列として入力してください。');
+        }
+        next = currentScript ? [...data, currentScript] : data;
+      }
+      if (mode === 'remove-script') {
+        next = next.filter(component => component?.type !== 'script');
+        currentScript = undefined;
+      } else if (mode === 'script' || (!mode && scriptPending())) {
+        scriptDetails.open = true;
+        if (!scriptForm.reportValidity()) throw new Error('ゲームスクリプトと公開変数の入力を確認してください。');
+        const properties = fields.read();
+        if (!properties) throw new Error('公開変数の名前を確認してください。');
+        const scriptLanguage = language.value as NonNullable<typeof currentScript>['language'];
+        currentScript = {
+          type: 'script', language: scriptLanguage, source: code.value, properties,
+          ...(scriptLanguage !== 'javascript' ? { assetId: assetPick.value } : {}),
+        };
+        const index = next.findIndex(component => component?.type === 'script');
+        next = [...next];
+        if (index < 0) next.push(currentScript);
+        else next[index] = currentScript;
+      }
+      if (colliderSettings?.hasPending() && (!mode || mode === 'collider')) {
+        const index = next.findIndex(component => component?.type === 'collider');
+        const component = next[index];
+        if (component?.type !== 'collider') throw new Error('同時に変更したJSONにコライダーがありません。');
+        next = [...next];
+        next[index] = colliderSettings.read(component, currentScript?.properties ?? {});
+      }
+      return next;
+    },
+  };
 }

@@ -1,3 +1,4 @@
+import { editorSettings } from './editor-settings';
 import { touchGameplay } from './touch-controls';
 import { enableTransformInput } from './transform-input';
 import { enableHierarchyDrag } from './hierarchy-drag';
@@ -120,6 +121,68 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     if (view.dragging || busy) return;
     selected = id;
     renderPanels();
+  }
+
+  type ComponentDraft = { sceneId: string; nodeId: string; inspector: ReturnType<typeof renderComponents> };
+  const componentDrafts = new Map<string, ComponentDraft>();
+
+  function pruneDrafts() {
+    for (const [key, draft] of componentDrafts) {
+      if (!draft.inspector.hasPending() || !project.scenes.some(scene =>
+        scene.id === draft.sceneId && scene.nodes.some(node => node.id === draft.nodeId))) {
+        componentDrafts.delete(key);
+      }
+    }
+  }
+
+  function errorMessage(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  function applyPending(nextPlaying: boolean, feedback: HTMLElement) {
+    if (playing || !editorSettings.autoApplyBeforeRun) return true;
+    pruneDrafts();
+    if (!componentDrafts.size) return true;
+    const previous = snapshot();
+    const next = structuredClone(project);
+    let affected: ComponentDraft | undefined;
+    let validated: Project;
+    try {
+      for (const draft of componentDrafts.values()) {
+        affected = draft;
+        const node = next.scenes.find(scene => scene.id === draft.sceneId)!.nodes.find(node => node.id === draft.nodeId)!;
+        node.components = draft.inspector.read(node.components);
+      }
+      validated = parseProject(next);
+    } catch (error) {
+      const issue = error instanceof Error && 'issues' in error
+        ? (error.issues as { path: PropertyKey[]; message: string }[])[0] : undefined;
+      if (issue?.path[0] === 'scenes' && typeof issue.path[1] === 'number' &&
+          issue.path[2] === 'nodes' && typeof issue.path[3] === 'number') {
+        const scene = next.scenes[issue.path[1]];
+        const key = JSON.stringify([scene?.id, scene?.nodes[issue.path[3]]?.id]);
+        affected = componentDrafts.get(key) ?? affected;
+      }
+      if (affected) {
+        const sceneChanged = editingSceneId !== affected.sceneId;
+        editingSceneId = affected.sceneId;
+        selected = affected.nodeId;
+        if (sceneChanged) load(project, false);
+        else renderPanels();
+        setMobilePanel('inspector');
+      }
+      feedback.textContent = `自動適用できません — ${issue?.message ?? errorMessage(error)}`;
+      return false;
+    }
+
+    componentDrafts.clear();
+    load(validated, nextPlaying);
+    if (JSON.stringify(previous.project) !== JSON.stringify(validated)) {
+      history.record(previous);
+      refreshHistory();
+      scheduleSave();
+    }
+    return true;
   }
 
   function renderPanels() {
@@ -251,16 +314,39 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     hint.textContent = '横ドラッグで調整。ダブルクリックまたはEnterで数値入力。';
     transform.append(hint);
     form.replaceChildren(transform);
-    renderComponents(element('components'), node, project.assets, editingScene().activeCameraId,
-      (components, activate) => {
-        if (busy || view.dragging) return;
-        edit(draft => {
-          const scene = editingScene(draft);
-          scene.nodes.find(item => item.id === node.id)!.components = components as typeof node.components;
-          if (activate) scene.activeCameraId = node.id;
-          return node.id;
+    const componentPanel = element('components');
+    pruneDrafts();
+    const sceneId = editingSceneId;
+    const key = JSON.stringify([sceneId, node.id]);
+    let draft = componentDrafts.get(key);
+    if (!draft) {
+      const inspector = renderComponents(componentPanel, node, project.assets, editingScene().activeCameraId,
+        (mode, activate) => {
+          if (busy || view.dragging) return;
+          const previous = snapshot();
+          const next = structuredClone(project);
+          const scene = editingScene(next);
+          const target = scene.nodes.find(item => item.id === node.id)!;
+          let validated: Project;
+          try {
+            target.components = inspector.read(target.components, mode);
+            if (activate) scene.activeCameraId = node.id;
+            validated = parseProject(next);
+          } catch (error) {
+            status.textContent = errorMessage(error);
+            return;
+          }
+          inspector.accept(mode);
+          if (JSON.stringify(project) === JSON.stringify(validated)) return;
+          load(validated, false);
+          history.record(previous);
+          refreshHistory();
+          scheduleSave();
         });
-      });
+      draft = { sceneId, nodeId: node.id, inspector };
+      componentDrafts.set(key, draft);
+    }
+    draft.inspector.show(project.assets);
     view.highlight(node.id);
     renderAssets();
   }
@@ -339,6 +425,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
 
   function restore(entry: ReturnType<typeof snapshot> | undefined) {
     if (!entry) return;
+    componentDrafts.clear();
     selected = entry.selected;
     editingSceneId = entry.sceneId;
     load(entry.project, false);
@@ -452,7 +539,11 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
     commitTransform(node.id, transform);
   };
-  play.onclick = () => { if (!view.dragging && !busy) load(project, !playing); };
+  play.onclick = () => {
+    if (view.dragging || busy) return;
+    if (playing) load(project, false);
+    else if (applyPending(true, status) && !playing) load(project, true);
+  };
   function renderAssets() {
     const list = element('asset-list');
     list.replaceChildren();
@@ -516,6 +607,14 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   const cancelExport = element<HTMLButtonElement>('cancel-export');
   const exportStatus = element('export-status');
   const exportResult = element('export-result');
+  const progress = element('export-progress');
+  const meter = progress.querySelector('progress')!;
+  const percent = progress.querySelector('span')!;
+  function updateBuild(message: string, value: number) {
+    if (exportStatus.textContent !== message) exportStatus.textContent = message;
+    meter.value = Math.floor(value);
+    percent.textContent = `${meter.value}%`;
+  }
   const download = element<HTMLAnchorElement>('export-download');
   const share = element<HTMLButtonElement>('export-share');
   const buildTarget = element<HTMLSelectElement>('build-target');
@@ -537,10 +636,15 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   });
   cancelExport.onclick = () => exporting?.abort();
   exportButton.onclick = async () => {
-    if (exporting) return;
+    if (exporting || busy || view.dragging) return;
+    exportStatus.hidden = false;
+    clearExport();
+    progress.hidden = true;
+    if (!applyPending(false, exportStatus)) return;
     const controller = new AbortController();
     exporting = controller;
-    clearExport();
+    updateBuild('ビルドの準備中', 0);
+    progress.hidden = false;
     exportButton.disabled = true;
     buildTarget.disabled = true;
     const android = buildTarget.value === 'android';
@@ -554,9 +658,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       const generator = android
         ? (await import('./android-export')).exportAndroid
         : (await import('./windows-export')).exportWindows;
-      const result = await generator(snapshot, bytes, controller.signal, message => {
-        exportStatus.textContent = message;
-      });
+      const result = await generator(snapshot, bytes, controller.signal, updateBuild);
       download.download = exportFilename;
       exportUrl = URL.createObjectURL(result);
       download.href = exportUrl;
@@ -577,8 +679,9 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
           };
         }
       }
-      exportStatus.textContent = `${format}の作成が完了しました`;
+      updateBuild(`${format}の作成が完了しました`, 100);
     } catch (error) {
+      progress.hidden = true;
       exportStatus.textContent = controller.signal.aborted ? 'ビルドを中止しました' :
         `ビルド失敗 — ${error instanceof Error ? error.message : String(error)}`;
     } finally {
@@ -597,6 +700,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       const { loadIslandSample } = await import('./samples/island');
       const sample = await loadIslandSample();
       files = { ...files, ...sample.files };
+      componentDrafts.clear();
       editingSceneId = sample.project.startSceneId;
       selected = startScene(sample.project).activeCameraId;
       load(sample.project, false);
@@ -640,7 +744,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       if (isJson && imported.project.assets.length) throw new Error('素材があるプロジェクトはZIPで読み込んでください。');
       const previousFiles = files;
       files = imported.files;
-      try { load(imported.project, false); }
+      try { componentDrafts.clear(); load(imported.project, false); }
       catch (error) { files = previousFiles; load(project, false); throw error; }
       history.clear();
       refreshHistory();

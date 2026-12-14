@@ -2,7 +2,7 @@ import { isColliderSize, type Collider, type ScriptProperties, type Vector3Value
 
 export function createColliderSettings(
   collider: Collider, scale: Vector3Value, properties: ScriptProperties,
-  apply: (collider: Collider) => void,
+  apply: () => void,
 ) {
   const form = document.createElement('form');
   const group = document.createElement('fieldset');
@@ -60,16 +60,24 @@ export function createColliderSettings(
   source.onchange = update;
   property.onchange = update;
   update();
-  form.onsubmit = event => {
-    event.preventDefault();
+  function snapshot() {
+    return JSON.stringify([source.value, property.value, ...axes.map(axis => axis.value)]);
+  }
+  let initial = snapshot();
+  function read(current: Collider, pendingProperties: ScriptProperties): Collider {
     const sizeSource = source.value as NonNullable<Collider['sizeSource']>;
     const size: Vector3Value = sizeSource === 'fixed'
       ? [axes[0].valueAsNumber, axes[1].valueAsNumber, axes[2].valueAsNumber]
-      : collider.size;
-    const { sizeProperty: _previous, ...rest } = collider;
-    apply({ ...rest, size, sizeSource, ...(sizeSource === 'property' ? { sizeProperty: property.value } : {}) });
-  };
+      : current.size;
+    if ((sizeSource === 'fixed' && !isColliderSize(size)) ||
+        (sizeSource === 'property' && !isColliderSize(pendingProperties[property.value]))) {
+      throw new Error('コライダーには各軸が正のサイズ、または正のVector3公開変数を指定してください。');
+    }
+    const { sizeProperty: _previous, ...rest } = current;
+    return { ...rest, size, sizeSource, ...(sizeSource === 'property' ? { sizeProperty: property.value } : {}) };
+  }
+  form.onsubmit = event => { event.preventDefault(); apply(); };
   group.append(title, sourceLabel, propertyLabel, dimensions, hint, save);
   form.append(group);
-  return form;
+  return { form, read, accept: () => { initial = snapshot(); }, hasPending: () => snapshot() !== initial };
 }

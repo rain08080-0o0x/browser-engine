@@ -61,18 +61,21 @@ async function loadSigningKey() {
 }
 
 // APK Signature Scheme v2 hashes separately chunked file data, directory and EOCD.
-export async function signAndroidPackage(apk: Blob, signal: AbortSignal) {
+export async function signAndroidPackage(apk: Blob, signal: AbortSignal, progress?: (fraction: number) => void) {
   const directory = await directoryOf(apk);
   const contents = apk.slice(0, directory.start);
   const central = apk.slice(directory.start, directory.start + directory.size);
   const ending = new Uint8Array(await apk.slice(directory.start + directory.size).arrayBuffer());
   const hashes: Bytes[] = [];
+  let processed = 0;
   const chunkSize = 1024 * 1024;
   for (const section of [contents, central, new Blob([ending])]) {
     for (let offset = 0; offset < section.size; offset += chunkSize) {
       signal.throwIfAborted();
       const bytes = new Uint8Array(await section.slice(offset, offset + chunkSize).arrayBuffer());
       hashes.push(await sha(join(Uint8Array.of(0xa5), u32(bytes.length), bytes)));
+      processed += bytes.length;
+      progress?.(processed / apk.size);
     }
   }
   const digest = await sha(join(Uint8Array.of(0x5a), u32(hashes.length), ...hashes));

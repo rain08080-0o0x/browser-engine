@@ -21,12 +21,14 @@ export async function directoryOf(zip: Blob) {
   throw new Error('テンプレートのZIP形式が不正です。');
 }
 
-async function zipGameEntries(entries: AssetFiles, signal: AbortSignal | undefined, deflate: boolean) {
+async function zipGameEntries(entries: AssetFiles, signal: AbortSignal | undefined, deflate: boolean, progress?: (fraction: number) => void) {
   const chunks: Blob[] = [];
   const zipper = new Zip((error, chunk) => {
     if (error) throw error;
     if (chunk.length) chunks.push(new Blob([chunk]));
   });
+  const total = Object.values(entries).reduce((sum, bytes) => sum + bytes.length, 0);
+  let processed = 0;
   const blockSize = 4 * 1024 * 1024;
   try {
     for (const [name, bytes] of Object.entries(entries)) {
@@ -37,6 +39,8 @@ async function zipGameEntries(entries: AssetFiles, signal: AbortSignal | undefin
         signal?.throwIfAborted();
         const end = Math.min(bytes.length, offset + blockSize);
         entry.push(bytes.subarray(offset, end), end === bytes.length);
+        processed += end - offset;
+        progress?.(processed / total);
         await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
     }
@@ -49,7 +53,7 @@ async function zipGameEntries(entries: AssetFiles, signal: AbortSignal | undefin
   }
 }
 
-export async function addProjectToTemplate(template: Blob, project: Project, files: AssetFiles, signal?: AbortSignal, prefix = 'runtime/resources/app/dist/', deflate = false) {
+export async function addProjectToTemplate(template: Blob, project: Project, files: AssetFiles, signal?: AbortSignal, prefix = 'runtime/resources/app/dist/', deflate = false, progress?: (fraction: number) => void) {
   const entries: AssetFiles = {
     [prefix + 'game.json']: new TextEncoder().encode(JSON.stringify(project)),
   };
@@ -58,7 +62,7 @@ export async function addProjectToTemplate(template: Blob, project: Project, fil
     if (!bytes || bytes.length !== asset.size) throw new Error(`素材が不足しています: ${asset.name}`);
     entries[prefix + 'assets/' + asset.sha256] = bytes;
   }
-  const additional = await zipGameEntries(entries, signal, deflate);
+  const additional = await zipGameEntries(entries, signal, deflate, progress);
   const base = await directoryOf(template);
   const extra = await directoryOf(additional);
   const mergedCount = base.count + extra.count;

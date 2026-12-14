@@ -87,6 +87,12 @@ export function createVariableFields(initial: ScriptProperties) {
   fieldset.append(legend, rows, add);
   return {
     element: fieldset,
+    snapshot() {
+      return JSON.stringify(entries.map(({ name, kind, value, axes }) => [
+        name.value, kind.value, value.type === 'checkbox' ? value.checked : value.value,
+        ...axes.map(axis => axis.value),
+      ]));
+    },
     read() {
       const result: ScriptProperties = Object.create(null);
       for (const entry of entries) {

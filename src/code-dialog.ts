@@ -18,9 +18,8 @@ export function createCodeDialog(nodeName: string, code: HTMLTextAreaElement) {
   done.type = 'button';
   done.textContent = '入力を反映';
   const hint = document.createElement('small');
-  hint.textContent = '反映後、インスペクターで「スクリプトを適用」すると保存されます。';
+  hint.textContent = '「入力を反映」でインスペクターに戻ります。すぐに保存するには「スクリプトを適用」を押してください。';
   let original = '';
-  let accepted = false;
 
   function resize() {
     if (window.visualViewport) {
@@ -31,7 +30,6 @@ export function createCodeDialog(nodeName: string, code: HTMLTextAreaElement) {
   let viewportListeners: AbortController | undefined;
   open.onclick = () => {
     original = code.value;
-    accepted = false;
     viewportListeners?.abort();
     viewportListeners = new AbortController();
     for (const event of ['resize', 'scroll']) {
@@ -41,11 +39,12 @@ export function createCodeDialog(nodeName: string, code: HTMLTextAreaElement) {
     dialog.showModal();
     code.focus();
   };
-  cancel.onclick = () => dialog.close();
-  done.onclick = () => { accepted = true; dialog.close(); };
+  function cancelEdit() { code.value = original; }
+  cancel.onclick = () => { cancelEdit(); dialog.close(); };
+  done.onclick = () => dialog.close();
+  dialog.addEventListener('cancel', cancelEdit);
   dialog.addEventListener('close', () => {
     viewportListeners?.abort();
-    if (!accepted) code.value = original;
     open.focus({ preventScroll: true });
   });
   actions.append(cancel, done);

@@ -15,10 +15,10 @@ const manifestSchema = z.object({
 const version = import.meta.env.VITE_WINDOWS_TEMPLATE_VERSION ?? 'development';
 
 export async function exportWindows(
-  project: Project, files: AssetFiles, signal: AbortSignal, status: (message: string) => void,
+  project: Project, files: AssetFiles, signal: AbortSignal, status: (message: string, percent: number) => void,
 ) {
   const base = new URL(`windows/${version}/`, new URL(import.meta.env.BASE_URL, location.href));
-  status('Windowsテンプレートを確認中');
+  status('Windowsテンプレートを確認中', 3);
   const response = await fetch(new URL('manifest.json', base), { signal });
   if (!response.ok) throw new Error('この配信先にWindowsテンプレートがありません。');
   const manifest = manifestSchema.parse(await response.json());
@@ -28,7 +28,7 @@ export async function exportWindows(
   const chunks: Blob[] = [];
   let loaded = 0;
   for (const [index, part] of manifest.parts.entries()) {
-    status(`実行環境を取得中 ${Math.floor(100 * loaded / manifest.size)}%`);
+    status('実行環境を取得・照合中', 5 + 75 * loaded / manifest.size);
     const chunk = await fetch(new URL(`part-${index}.bin`, base), { signal });
     if (!chunk.ok) throw new Error(`実行環境を取得できませんでした (${chunk.status})。`);
     const bytes = await chunk.arrayBuffer();
@@ -40,8 +40,9 @@ export async function exportWindows(
     loaded += part.size;
   }
   signal.throwIfAborted();
-  status('ゲームデータを梱包中');
-  const result = await addProjectToTemplate(new Blob(chunks), project, files, signal);
+  status('ゲームデータを梱包中', 80);
+  const result = await addProjectToTemplate(new Blob(chunks), project, files, signal, undefined, false,
+    fraction => status('ゲームデータを梱包中', 80 + 18 * fraction));
   signal.throwIfAborted();
   return result;
 }
