@@ -514,12 +514,32 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   const exportButton = element<HTMLButtonElement>('export-win');
   const cancelExport = element<HTMLButtonElement>('cancel-export');
   const exportStatus = element('export-status');
+  const exportResult = element('export-result');
+  const download = element<HTMLAnchorElement>('export-download');
+  const share = element<HTMLButtonElement>('export-share');
+  const exportFilename = download.download;
+  let exportUrl: string | undefined;
   let exporting: AbortController | undefined;
+  function clearExport() {
+    if (exportUrl) URL.revokeObjectURL(exportUrl);
+    exportUrl = undefined;
+    download.removeAttribute('href');
+    share.onclick = null;
+    share.hidden = true;
+    exportResult.hidden = true;
+  }
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) {
+      exporting?.abort();
+      clearExport();
+    }
+  });
   cancelExport.onclick = () => exporting?.abort();
   exportButton.onclick = async () => {
     if (exporting) return;
     const controller = new AbortController();
     exporting = controller;
+    clearExport();
     exportButton.disabled = true;
     cancelExport.hidden = false;
     exportStatus.hidden = false;
@@ -530,13 +550,26 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       const result = await exportWindows(snapshot, bytes, controller.signal, message => {
         exportStatus.textContent = message;
       });
-      const url = URL.createObjectURL(result);
-      const link = document.createElement('a');
-      link.download = 'BrowserEngineGame-win-x64.zip';
-      link.href = url;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      exportStatus.textContent = 'Windows用ZIPを作成しました';
+      exportUrl = URL.createObjectURL(result);
+      download.href = exportUrl;
+      const size = (result.size / (1024 * 1024)).toFixed(1);
+      download.textContent = `ZIPを保存 (${size} MiB)`;
+      exportResult.hidden = false;
+      if (navigator.canShare && navigator.share) {
+        const shareData = { files: [new File([result], exportFilename, { type: result.type })] };
+        if (navigator.canShare(shareData)) {
+          share.hidden = false;
+          share.onclick = async () => {
+            try { await navigator.share(shareData); }
+            catch (error) {
+              if (!(error instanceof DOMException && error.name === 'AbortError')) {
+                exportStatus.textContent = '共有できませんでした。「ZIPを保存」を使ってください。';
+              }
+            }
+          };
+        }
+      }
+      exportStatus.textContent = 'Windows用ZIPの作成が完了しました';
     } catch (error) {
       exportStatus.textContent = controller.signal.aborted ? 'Windows出力を中止しました' :
         `Windows出力失敗 — ${error instanceof Error ? error.message : String(error)}`;

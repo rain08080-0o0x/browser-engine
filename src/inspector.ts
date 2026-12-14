@@ -1,3 +1,4 @@
+import { createCodeDialog } from './code-dialog';
 import { createColliderSettings } from './collider-inspector';
 import { createVariableFields } from './script-variables';
 import type { Asset, SceneNode } from './project';
@@ -97,6 +98,7 @@ export function renderComponents(
   code.spellcheck = false;
   code.setAttribute('aria-label', 'ゲームスクリプト');
   code.value = script?.source ?? 'function onStart() { api.log("開始"); }';
+  const codeEditor = createCodeDialog(node.name, code);
   const language = document.createElement('select');
   language.setAttribute('aria-label', 'スクリプト言語');
   language.add(new Option('JavaScript', 'javascript'));
@@ -115,7 +117,7 @@ export function renderComponents(
     const compiled = language.value !== 'javascript';
     assetPick.hidden = !compiled;
     assetPick.required = compiled;
-    code.hidden = compiled;
+    codeEditor.open.hidden = compiled;
     hint.hidden = !compiled;
   }
   language.onchange = changeLanguage;
@@ -133,7 +135,7 @@ export function renderComponents(
       ...(compiled ? { assetId: assetPick.value } : {}),
     }]);
   };
-  scriptForm.append(language, code, assetPick, hint, fields.element, applyScript);
+  scriptForm.append(language, codeEditor.open, codeEditor.dialog, assetPick, hint, fields.element, applyScript);
   if (script) {
     const remove = document.createElement('button');
     remove.type = 'button';

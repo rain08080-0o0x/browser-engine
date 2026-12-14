@@ -174,3 +174,50 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
   #mobile-tools { gap: 4px; }
   #mobile-tools button { padding: 5px 7px; font-size: .8125rem; }
 }
+
+#export-result { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#export-download { display: inline-block; padding: 8px; color: #bae2ff; }
+#export-share { margin: 0; }
+#components .code-dialog {
+  box-sizing: border-box;
+  width: min(950px, calc(100vw - 40px));
+  height: min(80dvh, var(--visible-height, 80dvh));
+  max-height: none;
+  padding: 14px;
+  color: inherit;
+  background: #1b293a;
+  border: 1px solid #526681;
+}
+#components .code-dialog[open] { display: flex; flex-direction: column; gap: 8px; }
+.code-dialog::backdrop { background: #090e17c0; }
+.code-dialog-header, .code-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.code-dialog-header { justify-content: space-between; }
+.code-dialog-actions button { margin: 0; }
+#components .code-dialog textarea {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  resize: none;
+  padding: 10px;
+  font-size: 16px;
+  line-height: 1.45;
+  tab-size: 2;
+}
+@media (max-width: 820px) {
+  #actions #export-win { order: -1; }
+  #export-result { flex-basis: 100%; }
+  #components .code-dialog {
+    position: fixed;
+    inset: var(--visible-top, 0px) 0 auto;
+    margin: 0;
+    width: 100%;
+    height: var(--visible-height, 100dvh);
+    max-width: none;
+    padding: 8px;
+  }
+}

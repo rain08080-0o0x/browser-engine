@@ -1,4 +1,4 @@
-import { zipSync } from 'fflate';
+import { Zip, ZipPassThrough } from 'fflate';
 import type { AssetFiles, Project } from './project';
 
 const centralSignature = 0x02014b50;
@@ -21,7 +21,35 @@ async function directoryOf(zip: Blob) {
   throw new Error('WindowsテンプレートZIPの形式が不正です。');
 }
 
-export async function addProjectToTemplate(template: Blob, project: Project, files: AssetFiles) {
+async function zipGameEntries(entries: AssetFiles, signal?: AbortSignal) {
+  const chunks: Blob[] = [];
+  const zipper = new Zip((error, chunk) => {
+    if (error) throw error;
+    if (chunk.length) chunks.push(new Blob([chunk]));
+  });
+  const blockSize = 4 * 1024 * 1024;
+  try {
+    for (const [name, bytes] of Object.entries(entries)) {
+      const entry = new ZipPassThrough(name);
+      zipper.add(entry);
+      if (!bytes.length) entry.push(bytes, true);
+      for (let offset = 0; offset < bytes.length; offset += blockSize) {
+        signal?.throwIfAborted();
+        const end = Math.min(bytes.length, offset + blockSize);
+        entry.push(bytes.subarray(offset, end), end === bytes.length);
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      }
+    }
+    signal?.throwIfAborted();
+    zipper.end();
+    return new Blob(chunks);
+  } catch (error) {
+    zipper.terminate();
+    throw error;
+  }
+}
+
+export async function addProjectToTemplate(template: Blob, project: Project, files: AssetFiles, signal?: AbortSignal) {
   const entries: AssetFiles = {
     'resources/app/dist/game.json': new TextEncoder().encode(JSON.stringify(project)),
   };
@@ -30,8 +58,7 @@ export async function addProjectToTemplate(template: Blob, project: Project, fil
     if (!bytes || bytes.length !== asset.size) throw new Error(`素材が不足しています: ${asset.name}`);
     entries['resources/app/dist/assets/' + asset.sha256] = bytes;
   }
-  const bytes = Uint8Array.from(zipSync(entries, { level: 0 }));
-  const additional = new Blob([bytes]);
+  const additional = await zipGameEntries(entries, signal);
   const base = await directoryOf(template);
   const extra = await directoryOf(additional);
   const mergedCount = base.count + extra.count;

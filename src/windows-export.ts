@@ -41,7 +41,7 @@ export async function exportWindows(
   }
   signal.throwIfAborted();
   status('ゲームデータを梱包中');
-  const result = await addProjectToTemplate(new Blob(chunks), project, files);
+  const result = await addProjectToTemplate(new Blob(chunks), project, files, signal);
   signal.throwIfAborted();
   return result;
 }
