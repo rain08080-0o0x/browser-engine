@@ -15,6 +15,7 @@ import { addNode, canMoveHierarchyNode, duplicateSubtree, moveHierarchyNode, sub
 import { parseProject, runtimeProject, startScene, validateEditorProject, type Project, type Transform } from './project';
 import { applyTransform } from './scene';
 import { createEditorView } from './editor-view';
+import type { ColliderPreviewMode } from './collider-preview';
 import type { createRuntime } from './runtime';
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -75,6 +76,15 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   let lastTreeSelection: string | undefined;
   const showFrustum = element<HTMLInputElement>('show-frustum');
   showFrustum.onchange = () => view.setFrustumVisible(showFrustum.checked);
+  const colliderPreview = element<HTMLSelectElement>('collider-preview');
+  const colliderLegend = element('collider-legend');
+  function updateColliderPreview() {
+    const mode = colliderPreview.value as ColliderPreviewMode;
+    view.setColliderPreviewMode(mode);
+    colliderLegend.hidden = mode === 'off';
+  }
+  colliderPreview.onchange = updateColliderPreview;
+  updateColliderPreview();
   const showEditorUi = element<HTMLInputElement>('show-editor-ui');
   let editorUi: ReturnType<typeof createGameUi> | undefined;
   function renderEditorUi() {
@@ -398,7 +408,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     renderEditorUi();
     if (playing) canvas.focus({ preventScroll: true });
     else {
-      view.attach(loaded);
+      view.attach(loaded, nodes());
       renderPanels();
     }
   }

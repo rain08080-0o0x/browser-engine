@@ -1,8 +1,9 @@
+import { createColliderPreview, type ColliderPreviewMode } from './collider-preview';
 import { createCameraFrustum } from './camera-frustum';
 import '@babylonjs/core/Culling/ray';
 import { GizmoManager } from '@babylonjs/core/Gizmos/gizmoManager';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { Transform } from './project';
+import type { SceneNode, Transform } from './project';
 import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import { attachNavigation } from './editor-navigation';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -28,6 +29,8 @@ export function createEditorView(
   let touchRotation: AbortController | undefined;
   let frustum: ReturnType<typeof createCameraFrustum> | undefined;
   let frustumVisible = true;
+  let colliderPreview: ReturnType<typeof createColliderPreview> | undefined;
+  let colliderPreviewMode: ColliderPreviewMode = 'off';
   let navigation: ReturnType<typeof attachNavigation> | undefined;
   let selected: string | undefined;
   function configure() {
@@ -44,6 +47,10 @@ export function createEditorView(
     setFrustumVisible(value: boolean) {
       frustumVisible = value;
       frustum?.setVisible(value);
+    },
+    setColliderPreviewMode(value: ColliderPreviewMode) {
+      colliderPreviewMode = value;
+      colliderPreview?.setMode(value);
     },
     get navigating() { return navigation?.active ?? false; },
     focusSelection() {
@@ -66,10 +73,12 @@ export function createEditorView(
       gizmos = undefined;
       frustum?.dispose();
       frustum = undefined;
+      colliderPreview?.dispose();
+      colliderPreview = undefined;
       navigation?.dispose();
       navigation = undefined;
     },
-    attach(loaded: LoadedScene) {
+    attach(loaded: LoadedScene, sources: SceneNode[]) {
       const saved = camera && { alpha: camera.alpha, beta: camera.beta, radius: camera.radius, target: camera.target.clone() };
       scene = loaded;
       camera = new ArcRotateCamera('editor-camera', saved?.alpha ?? -Math.PI / 2,
@@ -80,6 +89,9 @@ export function createEditorView(
       loaded.scene.activeCamera = camera;
       frustum = createCameraFrustum(loaded.scene);
       frustum.setVisible(frustumVisible);
+      colliderPreview = createColliderPreview(loaded.scene, loaded.nodes, sources);
+      if (selected) colliderPreview.select(selected);
+      colliderPreview.setMode(colliderPreviewMode);
       gizmos = new GizmoManager(loaded.scene, touchViewport.matches ? 2 : 1);
       gizmos.usePointerToAttachGizmos = false;
       function finishDrag() {
@@ -182,6 +194,7 @@ export function createEditorView(
     highlight(id: string) {
       selected = id;
       frustum?.select(scene?.cameras.get(id));
+      colliderPreview?.select(id);
       configure();
       for (const mesh of scene?.scene.meshes ?? []) {
         mesh.showBoundingBox = mesh.metadata?.nodeId === selected;

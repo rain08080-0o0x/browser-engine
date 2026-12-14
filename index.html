@@ -96,6 +96,14 @@
         <button id="focus-selection" title="選択へフォーカス (F)">選択へフォーカス</button>
         <label><input id="show-frustum" type="checkbox" checked> 選択カメラの範囲</label>
         <label><input id="show-editor-ui" type="checkbox" checked> ゲームUIをプレビュー</label>
+        <label>当たり判定
+          <select id="collider-preview" aria-describedby="collider-legend">
+            <option value="off">非表示</option>
+            <option value="selected">選択中のみ</option>
+            <option value="all">すべて表示</option>
+          </select>
+        </label>
+        <p id="collider-legend" hidden>緑：コライダー　橙：トリガー</p>
         <form id="transform"></form>
         <label>オブジェクト名 <input id="object-name" type="text"></label>
         <div id="prefab-instance"></div>
