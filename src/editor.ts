@@ -1,3 +1,5 @@
+import { detachPrefab, discardedOverrides, findPrefab, placePrefab, registerPrefab, resetPrefabOverrides, updatePrefab } from './prefab';
+import { openPrefabEditor } from './prefab-editor';
 import { editorSettings } from './editor-settings';
 import { needsCpp } from './prepare-cpp-project';
 import { touchGameplay } from './touch-controls';
@@ -10,7 +12,7 @@ import { saveWorkspace } from './storage';
 import type { AssetFiles } from './project';
 import { createHistory } from './history';
 import { addNode, canMoveHierarchyNode, duplicateSubtree, moveHierarchyNode, subtree } from './scene-edit';
-import { parseProject, startScene, type Project, type Transform } from './project';
+import { parseProject, runtimeProject, startScene, validateEditorProject, type Project, type Transform } from './project';
 import { applyTransform } from './scene';
 import { createEditorView } from './editor-view';
 import type { createRuntime } from './runtime';
@@ -67,6 +69,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   const undo = element<HTMLButtonElement>('undo');
   const redo = element<HTMLButtonElement>('redo');
   const parent = element<HTMLSelectElement>('parent');
+  const objectName = element<HTMLInputElement>('object-name');
   const deleteButton = element<HTMLButtonElement>('delete');
   const collapsed = new Map<string, Set<string>>();
   let lastTreeSelection: string | undefined;
@@ -111,7 +114,12 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
 
   const resetHierarchyDrag = enableHierarchyDrag(element('nodes'), element('hierarchy-root-drop'),
     () => !playing && !busy && !view.dragging,
-    (id, drop) => !playing && !busy && !view.dragging && canMoveHierarchyNode(editingScene(), id, drop),
+    (id, drop) => {
+      if (playing || busy || view.dragging || !canMoveHierarchyNode(editingScene(), id, drop)) return false;
+      if (findPrefab(project, editingSceneId, id)?.isRoot === false) return false;
+      const target = drop.kind === 'root' ? undefined : findPrefab(project, editingSceneId, drop.targetId);
+      return !target || (target.isRoot && drop.kind !== 'inside');
+    },
     (id, drop) => edit(next => {
       moveHierarchyNode(editingScene(next), id, drop);
       return id;
@@ -154,7 +162,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
         const node = next.scenes.find(scene => scene.id === draft.sceneId)!.nodes.find(node => node.id === draft.nodeId)!;
         node.components = draft.inspector.read(node.components);
       }
-      validated = parseProject(next);
+      validated = validateEditorProject(next);
     } catch (error) {
       const issue = error instanceof Error && 'issues' in error
         ? (error.issues as { path: PropertyKey[]; message: string }[])[0] : undefined;
@@ -217,6 +225,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
         button.className = 'hierarchy-node';
         button.dataset.nodeId = node.id;
         button.textContent = node.name;
+        if (findPrefab(project, editingSceneId, node.id)) button.dataset.prefab = '';
         button.setAttribute('aria-pressed', String(node.id === selected));
         button.onclick = () => {
           select(node.id);
@@ -268,14 +277,19 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     if (focusedId) hierarchy.querySelector<HTMLElement>(`.hierarchy-node[data-node-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
     const node = nodes().find(candidate => candidate.id === selected)!;
     const descendants = new Set(subtree(editingScene(), node.id).map(item => item.id));
+    const linked = findPrefab(project, editingSceneId, node.id);
+    parent.disabled = linked?.isRoot === false;
     parent.replaceChildren(new Option('ルート', ''));
+    objectName.value = node.name;
     for (const candidate of nodes()) {
-      if (!descendants.has(candidate.id)) parent.add(new Option(candidate.name, candidate.id));
+      if (!descendants.has(candidate.id) && !findPrefab(project, editingSceneId, candidate.id)) parent.add(new Option(candidate.name, candidate.id));
     }
     parent.value = node.parentId ?? '';
     element('scene-id').textContent = editingSceneId;
     element<HTMLInputElement>('selected-object-id').value = node.id;
-    deleteButton.disabled = descendants.has(editingScene().activeCameraId);
+    deleteButton.disabled = descendants.has(editingScene().activeCameraId) || linked?.isRoot === false;
+    element<HTMLButtonElement>('duplicate').disabled = linked?.isRoot === false;
+    renderPrefabSelection(linked);
     deleteButton.title = deleteButton.disabled ? '有効なカメラは削除できません。' : '';
     const transform = document.createElement('fieldset');
     transform.className = 'transform-fields';
@@ -332,22 +346,22 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
           try {
             target.components = inspector.read(target.components, mode);
             if (activate) scene.activeCameraId = node.id;
-            validated = parseProject(next);
+            validated = validateEditorProject(next);
           } catch (error) {
             status.textContent = errorMessage(error);
             return;
           }
-          inspector.accept(mode);
+          inspector.accept(mode, target.components);
           if (JSON.stringify(project) === JSON.stringify(validated)) return;
           load(validated, false);
           history.record(previous);
           refreshHistory();
           scheduleSave();
-        });
+        }, { locked: Boolean(linked), nodes: nodes(), scenes: project.scenes });
       draft = { sceneId, nodeId: node.id, inspector };
       componentDrafts.set(key, draft);
     }
-    draft.inspector.show(project.assets);
+    draft.inspector.show(project.assets, nodes());
     view.highlight(node.id);
     renderAssets();
   }
@@ -396,14 +410,14 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     let validated: Project;
     try {
       nextSelection = change(draft);
-      validated = parseProject(draft);
+      validated = validateEditorProject(draft);
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : String(error);
       applyTransform(loaded.nodes.get(selected)!, nodes().find(node => node.id === selected)!.transform);
       renderPanels();
-      return;
+      return false;
     }
-    if (JSON.stringify(project) === JSON.stringify(validated)) return;
+    if (JSON.stringify(project) === JSON.stringify(validated)) return true;
     selected = nextSelection;
     if (rebuild) load(validated, false);
     else {
@@ -416,6 +430,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     history.record(previous);
     refreshHistory();
     scheduleSave();
+    return true;
   }
 
   function commitTransform(id: string, transform: Transform) {
@@ -462,6 +477,15 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       load(project, false);
     }
   };
+  objectName.onchange = () => {
+    if (playing || busy || view.dragging) return;
+    const name = objectName.value.trim();
+    if (!name) { objectName.value = nodes().find(node => node.id === selected)!.name; return; }
+    edit(next => {
+      editingScene(next).nodes.find(node => node.id === selected)!.name = name;
+      return selected;
+    });
+  };
   parent.onchange = () => {
     if (view.dragging || busy) return;
     edit(next => {
@@ -474,7 +498,13 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       element<HTMLSelectElement>('add-kind').value as Parameters<typeof addNode>[1]));
   };
   element('duplicate').onclick = () => {
-    if (!view.dragging && !busy) edit(next => duplicateSubtree(editingScene(next), selected));
+    if (!view.dragging && !busy) edit(next => {
+      const scene = editingScene(next);
+      const linked = findPrefab(next, scene.id, selected);
+      if (linked?.isRoot) return placePrefab(next, scene, linked.definition.id, linked.instance.parentId, linked.instance);
+      if (linked) return selected;
+      return duplicateSubtree(scene, selected);
+    });
   };
   deleteButton.onclick = () => {
     if (view.dragging || busy) return;
@@ -543,6 +573,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   };
   async function prepareRun(target: Project, assets: AssetFiles, signal: AbortSignal,
     progress: (message: string, percent: number) => void) {
+    target = runtimeProject(target);
     if (!needsCpp(target)) {
       return { project: target, files: assets };
     }
@@ -571,13 +602,127 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       play.disabled = false;
     }
   };
+  function prefabButton(label: string, action: () => void) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = () => { if (!busy && !view.dragging && !playing) action(); };
+    return button;
+  }
+
+  function hasDraftsIn(definitionId: string) {
+    pruneDrafts();
+    return [...componentDrafts.values()].some(draft =>
+      findPrefab(project, draft.sceneId, draft.nodeId)?.definition.id === definitionId);
+  }
+
+  function editDefinition(definitionId: string) {
+    if (hasDraftsIn(definitionId)) {
+      status.textContent = 'このPrefabの未適用の変更を先に適用してください。';
+      return;
+    }
+    const definition = project.prefabs!.definitions.find(item => item.id === definitionId)!;
+    openPrefabEditor(definition, project.assets, project.scenes, next => {
+      const losses = discardedOverrides(project, next);
+      if (losses.length) {
+        const descriptions = losses.map(({ instance, change }) => {
+          const scene = project.scenes.find(item => item.id === instance.sceneId)!;
+          const id = instance.nodes.find(item => item.templateId === change.templateId)?.nodeId;
+          return `${scene.name} / ${scene.nodes.find(node => node.id === id)?.name} / ${change.field}`;
+        });
+        if (!window.confirm('次の上書きが削除されます。\n' + descriptions.join('\n'))) return false;
+      }
+      const ok = edit(draft => { updatePrefab(draft, next); return selected; });
+      if (!ok) throw new Error(status.textContent ?? 'Prefabを更新できません。');
+      return ok;
+    });
+  }
+
+  function renderPrefabSelection(linked: ReturnType<typeof findPrefab>) {
+    const panel = element('prefab-instance');
+    panel.replaceChildren();
+    if (!linked) return;
+    panel.append(document.createTextNode('Prefab — ' + linked.definition.name),
+      prefabButton('Prefabを編集', () => editDefinition(linked.definition.id)),
+      prefabButton('リンクを解除', () => {
+        if (hasDraftsIn(linked.definition.id)) {
+          status.textContent = 'リンク解除の前に、未適用の変更を適用してください。';
+          return;
+        }
+        edit(next => { detachPrefab(next, linked.instance.id); return selected; });
+      }));
+    const reset = (override?: typeof linked.instance.overrides[number]) => {
+      if (hasDraftsIn(linked.definition.id)) {
+        status.textContent = '上書きを戻す前に、未適用の変更を適用してください。';
+        return;
+      }
+      edit(next => { resetPrefabOverrides(next, editingScene(next), linked.instance.id, override); return selected; });
+    };
+    if (linked.instance.overrides.length) panel.append(prefabButton('すべての上書きを戻す', () => reset()));
+    for (const change of linked.instance.overrides.filter(item => item.templateId === linked.templateId)) {
+      const label = [change.componentType ?? change.group, change.field].join(' / ');
+      panel.append(prefabButton(label + 'の上書きを戻す', () => reset(change)));
+    }
+  }
+
+  function renderPrefabs() {
+    const list = element('prefab-list');
+    list.replaceChildren();
+    const register = element<HTMLButtonElement>('register-prefab');
+    register.onclick = () => {
+      if (busy || view.dragging || playing) return;
+      pruneDrafts();
+      const branch = subtree(editingScene(), selected);
+      if (branch.some(node => componentDrafts.has(JSON.stringify([editingSceneId, node.id])))) {
+        status.textContent = 'Prefab登録の前に、この階層の変更を適用してください。';
+        return;
+      }
+      const name = window.prompt('Prefab名', nodes().find(node => node.id === selected)?.name)?.trim();
+      if (name) edit(next => { registerPrefab(next, editingScene(next), selected, name); return selected; });
+    };
+    for (const definition of project.prefabs?.definitions ?? []) {
+      const row = document.createElement('div');
+      row.className = 'asset-item';
+      row.append(document.createTextNode(definition.name),
+        prefabButton('配置', () => edit(next => {
+          const parent = element<HTMLSelectElement>('prefab-parent').value === 'selected' ? selected : null;
+          return placePrefab(next, editingScene(next), definition.id, parent);
+        })),
+        prefabButton('Prefabを編集', () => editDefinition(definition.id)),
+        prefabButton('Prefabを削除', () => {
+          const uses = project.prefabs!.instances.filter(instance => instance.definitionId === definition.id);
+          if (uses.length) {
+            const names = uses.map(instance => {
+              const scene = project.scenes.find(item => item.id === instance.sceneId)!;
+              const root = instance.nodes.find(entry => entry.templateId === definition.rootId);
+              return `${scene.name} / ${scene.nodes.find(node => node.id === root?.nodeId)?.name}`;
+            });
+            status.textContent = '使用中のPrefabです。\n' + names.join('\n');
+            return;
+          }
+          edit(next => {
+            next.prefabs!.definitions = next.prefabs!.definitions.filter(item => item.id !== definition.id);
+            return selected;
+          });
+        }));
+      list.append(row);
+    }
+  }
+
   function renderAssets() {
     const list = element('asset-list');
     list.replaceChildren();
+    renderPrefabs();
     for (const asset of project.assets) {
       const row = document.createElement('div');
       row.className = 'asset-item';
       row.append(document.createTextNode(asset.name));
+      row.draggable = true;
+      row.ondragstart = event => {
+        if (!event.dataTransfer) return;
+        event.dataTransfer.effectAllowed = 'copy';
+        event.dataTransfer.setData('application/x-browser-engine-asset', asset.id);
+      };
       if (asset.kind === 'model') {
         const place = document.createElement('button');
         place.textContent = '配置';
@@ -596,7 +741,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       }
       const remove = document.createElement('button');
       remove.textContent = '素材を削除';
-      remove.disabled = project.scenes.some(scene => scene.nodes.some(node =>
+      remove.disabled = [...project.scenes, ...project.prefabs?.definitions ?? []].some(scene => scene.nodes.some(node =>
         node.components.some(component => ('assetId' in component && component.assetId === asset.id) || ('textureId' in component && component.textureId === asset.id) || ('actions' in component && component.actions?.some(action => action.type === 'sound' && action.assetId === asset.id)))));
       remove.onclick = () => {
         if (busy || view.dragging) return;

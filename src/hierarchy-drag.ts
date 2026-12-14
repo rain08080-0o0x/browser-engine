@@ -32,7 +32,8 @@ export function enableHierarchyDrag(
     if (!button || !canStart() || !event.dataTransfer) { event.preventDefault(); return; }
     source = button.dataset.nodeId;
     if (!source) { event.preventDefault(); return; }
-    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.effectAllowed = 'copyMove';
+    event.dataTransfer.setData('application/x-browser-engine-node', source);
     event.dataTransfer.setData('text/plain', source);
     list.classList.add('hierarchy-dragging');
   });

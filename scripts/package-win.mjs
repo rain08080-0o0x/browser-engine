@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { parseArchive } from '../src/archive.ts';
-import { parseProject } from '../src/project.ts';
+import { parseProject, runtimeProject } from '../src/project.ts';
 import { needsCpp, prepareCppProject } from '../src/prepare-cpp-project.ts';
 
 const template = process.argv[2] === '--template';
@@ -13,6 +13,7 @@ const imported = projectPath.toLowerCase().endsWith('.zip');
 let { project, files } = imported
   ? await parseArchive(await readFile(projectPath))
   : { project: parseProject(JSON.parse(await readFile(projectPath, 'utf8'))), files: {} };
+project = runtimeProject(project);
 if (!imported && project.assets.length) throw new Error('Use a project ZIP for projects with assets.');
 if (!template && needsCpp(project)) {
   const { createCppCompiler } = await import('../src/cpp-compiler.ts');

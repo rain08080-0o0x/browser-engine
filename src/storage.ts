@@ -1,4 +1,4 @@
-import { parseProject, type AssetFiles, type Project } from './project';
+import { parseProject, serializeProject, type AssetFiles, type Project } from './project';
 
 const key = 'active';
 type Entry = { project: Project; files: AssetFiles };
@@ -57,7 +57,7 @@ export async function saveWorkspace(entry: Entry) {
       const previous = store.get(key);
       previous.onsuccess = () => {
         if (previous.result) store.put(previous.result, 'previous');
-        store.put(entry, key);
+        store.put({ ...entry, project: serializeProject(entry.project) }, key);
       };
     });
   } finally { db.close(); }

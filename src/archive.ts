@@ -1,5 +1,5 @@
 import { Unzip, UnzipInflate, strFromU8, strToU8, zipSync } from 'fflate';
-import { parseProject, type Asset, type AssetFiles, type Project } from './project.ts';
+import { parseProject, serializeProject, type Asset, type AssetFiles, type Project } from './project.ts';
 
 const MiB = 1024 * 1024;
 const archiveLimit = 200 * MiB;
@@ -51,7 +51,7 @@ export async function readAsset(file: File) {
 }
 
 export function archiveProject(project: Project, files: AssetFiles) {
-  const entries: AssetFiles = { 'project.json': Uint8Array.from(strToU8(JSON.stringify(project, null, 2))) };
+  const entries: AssetFiles = { 'project.json': Uint8Array.from(strToU8(JSON.stringify(serializeProject(project), null, 2))) };
   for (const asset of project.assets) {
     const bytes = files[asset.sha256];
     if (!bytes || bytes.length !== asset.size) throw new Error(`素材が不足しています: ${asset.name}`);

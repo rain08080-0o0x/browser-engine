@@ -1,3 +1,4 @@
+import { capturePrefabEdits, materializePrefabs, validateDefinitions } from './prefab.ts';
 import { z } from 'zod';
 
 const id = z.string().min(1);
@@ -16,6 +17,7 @@ const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('score'), amount: z.number().int().min(1).max(1000) }).strict(),
   z.object({ type: z.literal('sound'), assetId: id }).strict(),
 ]);
+const nodeReference = z.object({ nodeId: id }).strict();
 const actions = z.array(action).max(20);
 
 const component = z.discriminatedUnion('type', [
@@ -41,33 +43,59 @@ const component = z.discriminatedUnion('type', [
     top: z.number().min(0).max(100), actions: actions.optional() }).strict(),
   z.object({ type: z.literal('script'), source: z.string().max(32_768),
     language: z.enum(['javascript', 'cpp', 'csharp']).optional(), assetId: id.optional(),
-    properties: z.record(z.string().max(64), z.union([z.string().max(1024), z.number().finite(), z.boolean(), vec3]))
+    properties: z.record(z.string().max(64), z.union([z.string().max(1024), z.number().finite(), z.boolean(), vec3, nodeReference]))
       .refine(value => Object.keys(value).length <= 32),
   }).strict(),
   z.object({ type: z.literal('keyboardMovement'), speed: z.number().positive().max(20) }).strict(),
 ]);
+const transform = z.object({
+  position: vec3,
+  rotation: vec3,
+  scale: vec3.refine(values => values.every(value => value > 0)),
+}).strict();
 const node = z.object({
   id,
   name: z.string().min(1),
   parentId: id.nullable(),
-  transform: z.object({
-    position: vec3,
-    rotation: vec3,
-    scale: vec3.refine(values => values.every(value => value > 0)),
-  }).strict(),
+  transform,
   components: z.array(component),
 }).strict();
 
+const sceneSchema = z.object({
+  id, name: z.string().min(1), activeCameraId: id, nodes: z.array(node).max(500),
+}).strict();
+const flatShape = {
+  id, name: z.string().min(1), startSceneId: id, assets: z.array(asset).max(1999),
+};
+const prefabDefinition = z.object({
+  id, name: z.string().min(1), rootId: id, nodes: z.array(node).min(1).max(500),
+}).strict();
+const prefabOverride = z.object({
+  templateId: id, group: z.enum(['name', 'transform', 'component', 'property']),
+  componentType: z.string().optional(),
+  field: id, value: z.unknown().optional(),
+}).strict();
+const prefabInstance = z.object({
+  id, definitionId: id, sceneId: id, parentId: id.nullable(), transform,
+  nodes: z.array(z.object({ templateId: id, nodeId: id }).strict()).min(1).max(500),
+  overrides: z.array(prefabOverride).max(32_000),
+}).strict();
+const prefabBook = z.object({
+  definitions: z.array(prefabDefinition).max(500),
+  instances: z.array(prefabInstance).max(50_000),
+}).strict();
+const authorSchema = z.object({
+  ...flatShape, schemaVersion: z.literal(2), prefabs: prefabBook,
+  scenes: z.array(sceneSchema.extend({ nodeOrder: z.array(id).max(500) })).min(1).max(100),
+}).strict();
 const schema = z.object({
-  schemaVersion: z.literal(1),
-  id,
-  name: z.string().min(1),
-  startSceneId: id,
-  assets: z.array(asset).max(1999),
-  scenes: z.array(z.object({
-    id, name: z.string().min(1), activeCameraId: id, nodes: z.array(node).max(500),
-  }).strict()).min(1).max(100),
-}).strict().superRefine((project, context) => {
+  ...flatShape, schemaVersion: z.literal(1),
+  scenes: z.array(sceneSchema).min(1).max(100),
+}).strict();
+type FlatProject = z.infer<typeof schema>;
+
+function validateProject(project: FlatProject, context: z.RefinementCtx,
+  definitions: PrefabDefinition[] = []) {
   const invalid = (message: string, path: (string | number)[]) =>
     context.addIssue({ code: 'custom', message, path });
   if (!project.scenes.some(scene => scene.id === project.startSceneId)) {
@@ -78,11 +106,15 @@ const schema = z.object({
   }
   const assets = new Map(project.assets.map(item => [item.id, item]));
   if (assets.size !== project.assets.length) invalid('素材IDが重複しています。', ['assets']);
-  project.scenes.forEach((scene, index) => {
-    const path = ['scenes', index, 'nodes'];
+  const collections = [
+    ...project.scenes.map(scene => ({ nodes: scene.nodes, activeCameraId: scene.activeCameraId, prefab: false })),
+    ...definitions.map(definition => ({ nodes: definition.nodes, activeCameraId: undefined, prefab: true })),
+  ];
+  collections.forEach((scene, index) => {
+    const path = scene.prefab ? ['prefabs', 'definitions', index - project.scenes.length, 'nodes'] : ['scenes', index, 'nodes'];
     const nodes = new Map(scene.nodes.map(node => [node.id, node]));
     if (nodes.size !== scene.nodes.length) invalid('ノードIDが重複しています。', path);
-    if (!nodes.get(scene.activeCameraId)?.components.some(c => c.type === 'camera')) {
+    if (scene.activeCameraId !== undefined && !nodes.get(scene.activeCameraId)?.components.some(c => c.type === 'camera')) {
       invalid('有効なカメラがありません。', ['scenes', index, 'activeCameraId']);
     }
     scene.nodes.forEach((node, nodeIndex) => {
@@ -107,6 +139,10 @@ const schema = z.object({
               invalid('アクションの参照がありません。', [...path, nodeIndex, 'components']);
             }
           }
+        }
+        if (component.type === 'script' && Object.values(component.properties).some(value =>
+          typeof value === 'object' && !Array.isArray(value) && !nodes.has(value.nodeId))) {
+          invalid('公開変数のオブジェクト参照が見つかりません。', [...path, nodeIndex, 'components']);
         }
         if (component.type === 'script' && (component.language === 'csharp' || (component.language === 'cpp' && component.assetId)) &&
           (!component.assetId || assets.get(component.assetId)?.kind !== 'wasm')) {
@@ -139,16 +175,72 @@ const schema = z.object({
       }
     });
   });
-});
+}
 
-export type Project = z.infer<typeof schema>;
+export type PrefabDefinition = z.infer<typeof prefabDefinition>;
+export type PrefabInstance = z.infer<typeof prefabInstance>;
+export type PrefabOverride = z.infer<typeof prefabOverride>;
+export type Project = FlatProject & { prefabs?: z.infer<typeof prefabBook> };
 export type Asset = Project['assets'][number];
 export type AssetFiles = Record<string, Uint8Array<ArrayBuffer>>;
 export type SceneData = Project['scenes'][number];
 export type GameAction = z.infer<typeof action>;
 export type SceneNode = SceneData['nodes'][number];
 export type Transform = SceneNode['transform'];
-export const parseProject = (value: unknown): Project => schema.parse(value);
+export function parseProject(value: unknown): Project {
+  if (typeof value === 'object' && value !== null && 'schemaVersion' in value && value.schemaVersion === 2) {
+    const { prefabs, scenes, ...project } = authorSchema.parse(value);
+    validateDefinitions(prefabs);
+    const expanded = scenes.map(({ nodeOrder, ...scene }) => {
+      const nodes = materializePrefabs(scene, prefabs);
+      const byId = new Map(nodes.map(node => [node.id, node]));
+      if (nodeOrder.length !== nodes.length || new Set(nodeOrder).size !== nodes.length ||
+          nodeOrder.some(id => !byId.has(id))) throw new Error('Prefabのノード順序が不正です。');
+      return { ...scene, nodes: nodeOrder.map(id => byId.get(id)!) };
+    });
+    if (prefabs.instances.some(instance => !scenes.some(scene => scene.id === instance.sceneId)) ||
+        new Set(prefabs.instances.map(instance => instance.id)).size !== prefabs.instances.length) {
+      throw new Error('Prefabの配置先または配置IDが不正です。');
+    }
+    const flat = schema.superRefine((parsed, context) => validateProject(parsed, context, prefabs.definitions))
+      .parse({ ...project, schemaVersion: 1, scenes: expanded });
+    return { ...flat, prefabs };
+  }
+  return schema.superRefine((project, context) => validateProject(project, context)).parse(value);
+}
+
+export function validateEditorProject(project: Project): Project {
+  if (project.prefabs) capturePrefabEdits(project);
+  return parseProject(serializeProject(project));
+}
+
+export function serializeProject({ prefabs, ...project }: Project) {
+  if (!prefabs && !project.scenes.some(scene => scene.nodes.some(node => node.components.some(component =>
+    component.type === 'script' && Object.values(component.properties).some(value =>
+      typeof value === 'object' && !Array.isArray(value)))))) return project;
+  const book = prefabs ?? { definitions: [], instances: [] };
+  return {
+    ...project, schemaVersion: 2, prefabs: book,
+    scenes: project.scenes.map(scene => {
+      const linked = new Set(book.instances.filter(instance => instance.sceneId === scene.id)
+        .flatMap(instance => instance.nodes.map(entry => entry.nodeId)));
+      return { ...scene, nodeOrder: scene.nodes.map(node => node.id), nodes: scene.nodes.filter(node => !linked.has(node.id)) };
+    }),
+  };
+}
+
+export function runtimeProject({ prefabs: _prefabs, ...project }: Project): Project {
+  return {
+    ...project, scenes: project.scenes.map(scene => ({
+      ...scene, nodes: scene.nodes.map(node => ({
+        ...node, components: node.components.map(component => component.type !== 'script' ? component : {
+          ...component, properties: Object.fromEntries(Object.entries(component.properties).map(([key, value]) =>
+            [key, typeof value === 'object' && !Array.isArray(value) ? value.nodeId : value])),
+        }),
+      })),
+    })),
+  };
+}
 export const startScene = (project: Project): SceneData =>
   project.scenes.find(scene => scene.id === project.startSceneId)!;
 export const movableNode = (project: Project) => startScene(project).nodes.find(

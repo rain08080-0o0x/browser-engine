@@ -1,7 +1,7 @@
 import { restoreWorkspace } from './storage';
 import './style.css';
 import demo from './demo.json';
-import { parseProject, type AssetFiles } from './project';
+import { parseProject, runtimeProject, type AssetFiles } from './project';
 import { createRuntime } from './runtime';
 import { touchGameplay } from './touch-controls';
 import { element, startEditor } from './editor';
@@ -17,7 +17,7 @@ async function start() {
   if (player) {
     const response = await fetch(new URL('game.json', location.href));
     if (!response.ok) throw new Error('ゲームデータが見つかりません。');
-    project = parseProject(await response.json());
+    project = runtimeProject(parseProject(await response.json()));
     await Promise.all(project.assets.map(async asset => {
       const assetResponse = await fetch(new URL('assets/' + asset.sha256, location.href));
       if (!assetResponse.ok) throw new Error(`素材がありません: ${asset.name}`);

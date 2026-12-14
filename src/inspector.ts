@@ -1,3 +1,4 @@
+import { createComponentFields } from './component-fields';
 import { createCodeDialog } from './code-dialog';
 import { createColliderSettings } from './collider-inspector';
 import { createVariableFields } from './script-variables';
@@ -23,6 +24,7 @@ export function componentTemplate(kind: Component['type']): Component {
 export function renderComponents(
   panel: HTMLElement, node: SceneNode, assets: Asset[], activeCameraId: string,
   apply: (mode: ApplyMode, activate?: boolean) => void,
+  options: { locked?: boolean; definition?: boolean; nodes?: SceneNode[]; scenes?: { id: string; name: string }[] } = {},
 ) {
   const details = document.createElement('details');
   details.open = panel.querySelector('details')?.open ?? false;
@@ -40,7 +42,23 @@ export function renderComponents(
   let initialComponents = input.value;
   form.onsubmit = event => { event.preventDefault(); apply('components'); };
   input.oninput = () => input.setCustomValidity('');
-  form.append(input, save);
+  const typed = createComponentFields(node.components, assets, Boolean(options.locked), componentTemplate, options.scenes ?? []);
+  form.append(typed.element);
+  const json = document.createElement('div');
+  json.hidden = Boolean(options.locked);
+  const legacy = document.createElement('div');
+  const legacyToggle = document.createElement('button');
+  legacyToggle.type = 'button';
+  legacyToggle.textContent = 'JSONで編集';
+  legacyToggle.hidden = Boolean(options.locked);
+  legacyToggle.setAttribute('aria-expanded', 'false');
+  legacy.hidden = true;
+  legacyToggle.onclick = () => {
+    legacy.hidden = !legacy.hidden;
+    legacyToggle.setAttribute('aria-expanded', String(!legacy.hidden));
+  };
+  legacy.append(input, json);
+  form.append(legacyToggle, legacy, save);
   const select = document.createElement('select');
   select.setAttribute('aria-label', '追加するコンポーネント');
   for (const kind of ['mesh', 'camera', 'light', 'material', 'keyboardMovement', 'collider', 'audio', 'ui'] as const) {
@@ -57,8 +75,8 @@ export function renderComponents(
       if (!components.some(c => c.type === kind)) input.value = JSON.stringify([...components, componentTemplate(kind)], null, 2);
     } catch { input.reportValidity(); }
   };
-  form.append(select, add);
-  if (node.components.some(c => c.type === 'camera') && node.id !== activeCameraId) {
+  json.append(select, add);
+  if (!options.definition && node.components.some(c => c.type === 'camera') && node.id !== activeCameraId) {
     const useCamera = document.createElement('button');
     useCamera.type = 'button';
     useCamera.textContent = 'ゲームカメラに指定';
@@ -110,7 +128,7 @@ export function renderComponents(
   if (script?.assetId) assetPick.value = script.assetId;
   const hint = document.createElement('p');
   hint.textContent = '素材から、このエンジンのABIに対応する .wasm を取り込んで選択します。';
-  const fields = createVariableFields(script?.properties ?? {});
+  const fields = createVariableFields(script?.properties ?? {}, options.nodes);
   function changeLanguage() {
     const cpp = language.value === 'cpp';
     const compiled = language.value === 'cpp-wasm' || language.value === 'csharp';
@@ -133,7 +151,7 @@ export function renderComponents(
   applyScript.textContent = 'スクリプトを適用';
   scriptForm.onsubmit = event => { event.preventDefault(); apply('script'); };
   scriptForm.append(language, codeEditor.open, codeEditor.dialog, assetPick, hint, fields.element, applyScript);
-  if (script) {
+  if (script && !options.locked) {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'スクリプトを削除';
@@ -147,7 +165,9 @@ export function renderComponents(
   const scriptPending = () => scriptSnapshot() !== initialScript;
 
   return {
-    show(currentAssets: Asset[]) {
+    show(currentAssets: Asset[], currentNodes = options.nodes ?? []) {
+      typed.updateAssets(currentAssets);
+      fields.updateChoices(currentNodes);
       const chosenAsset = assetPick.value;
       assetPick.length = 1;
       for (const asset of currentAssets) {
@@ -156,23 +176,37 @@ export function renderComponents(
       assetPick.value = chosenAsset;
       panel.replaceChildren(details, scriptDetails);
     },
-    accept(mode: ApplyMode) {
-      if (mode === 'components') initialComponents = input.value;
+    accept(mode: ApplyMode, components: Component[]) {
+      if (mode === 'components') {
+        typed.accept(components);
+        initialComponents = JSON.stringify(components.filter(component => component.type !== 'script'), null, 2);
+        input.value = initialComponents;
+      }
       else if (mode === 'collider') colliderSettings?.accept();
       else initialScript = scriptSnapshot();
     },
-    hasPending: () => componentsPending() || scriptPending() || Boolean(colliderSettings?.hasPending()),
+    hasPending: () => typed.hasPending() || componentsPending() || scriptPending() || Boolean(colliderSettings?.hasPending()),
     read(current: Component[], mode?: ApplyMode): Component[] {
       let next = current;
       let currentScript = next.find(component => component.type === 'script');
+      if ((!mode || mode === 'components') && typed.hasPending()) {
+        if (componentsPending()) throw new Error('型付き欄とJSONを別々に適用してください。');
+        const components = typed.read();
+        next = currentScript ? [...components, currentScript] : components;
+      }
       if ((!mode || mode === 'components') && componentsPending()) {
         let data: unknown;
         try { data = JSON.parse(input.value); } catch { /* reported below */ }
         if (!Array.isArray(data)) {
           details.open = true;
+          legacy.hidden = false;
+          legacyToggle.setAttribute('aria-expanded', 'true');
           throw new Error('コンポーネントJSONを配列として入力してください。');
         }
         next = currentScript ? [...data, currentScript] : data;
+      }
+      if (options.locked && !currentScript && (mode === 'script' || scriptPending())) {
+        throw new Error('スクリプトの追加はPrefabの定義で行ってください。');
       }
       if (mode === 'remove-script') {
         next = next.filter(component => component?.type !== 'script');

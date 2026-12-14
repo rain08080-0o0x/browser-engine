@@ -27,6 +27,12 @@ export function duplicateSubtree(scene: SceneData, root: string): string {
     const clone = structuredClone(original);
     clone.id = ids.get(original.id)!;
     if (original.id === root) clone.name += ' のコピー';
+    for (const component of clone.components) {
+      if (component.type !== 'script') continue;
+      for (const value of Object.values(component.properties)) {
+        if (typeof value === 'object' && !Array.isArray(value)) value.nodeId = ids.get(value.nodeId) ?? value.nodeId;
+      }
+    }
     if (clone.parentId !== null) clone.parentId = ids.get(clone.parentId) ?? clone.parentId;
     scene.nodes.push(clone);
   }

@@ -97,6 +97,8 @@
         <label><input id="show-frustum" type="checkbox" checked> 選択カメラの範囲</label>
         <label><input id="show-editor-ui" type="checkbox" checked> ゲームUIをプレビュー</label>
         <form id="transform"></form>
+        <label>オブジェクト名 <input id="object-name" type="text"></label>
+        <div id="prefab-instance"></div>
         <div id="components"></div>
       </aside>
     </main>
@@ -104,6 +106,12 @@
       <h2>素材</h2>
       <label>素材を追加<input id="asset-open" type="file" accept=".glb,.png,.jpg,.jpeg,.wav,.ogg,.wasm" multiple></label>
       <div id="asset-list"></div>
+      <h2>Prefab</h2>
+      <div class="tools">
+        <button id="register-prefab" type="button">選択をPrefabとして登録</button>
+        <label>配置先 <select id="prefab-parent"><option value="root">シーンのルート</option><option value="selected">選択オブジェクトの下</option></select></label>
+      </div>
+      <div id="prefab-list"></div>
       <p id="save-status" role="status"></p>
     </section>
     <section id="diagnostics" aria-label="スクリプトログ" hidden>
