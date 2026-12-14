@@ -1,6 +1,5 @@
 import { packager } from '@electron/packager';
 import { cp, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -15,10 +14,10 @@ const { project, files } = imported
   : { project: parseProject(JSON.parse(await readFile(projectPath, 'utf8'))), files: {} };
 if (!imported && project.assets.length) throw new Error('Use a project ZIP for projects with assets.');
 const electron = JSON.parse(await readFile('node_modules/electron/package.json', 'utf8'));
-const staging = await mkdtemp(join(tmpdir(), 'browser-engine-'));
 const output = resolve('out');
+await mkdir(output, { recursive: true });
+const staging = await mkdtemp(join(output, 'packaging-'));
 try {
-  await mkdir(output, { recursive: true });
   await cp('dist', join(staging, 'dist'), { recursive: true });
   if (!template) await writeFile(join(staging, 'dist/game.json'), JSON.stringify(project));
   await mkdir(join(staging, 'dist', 'assets'), { recursive: true });
