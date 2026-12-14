@@ -60,7 +60,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     keys.add(event.code);
   }
   const onKeyUp = (event: KeyboardEvent) => { keys.delete(event.code); };
-  const clearKeys = () => { keys.clear(); touch.reset(); velocities.clear(); };
+  const clearKeys = () => { keys.clear(); touch.reset(); };
   canvas.addEventListener('keydown', onKeyDown);
   canvas.addEventListener('blur', clearKeys);
   window.addEventListener('keyup', onKeyUp);
@@ -207,11 +207,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       case 'spawn': spawn(command); break;
       case 'destroy': destroy(command.id); break;
       case 'jump': current?.jump(id, command.height); break;
-      case 'velocity':
-        if (!document.hidden && document.activeElement === canvas) {
-          velocities.set(id, new Vector3(command.x, 0, command.z));
-        }
-        break;
+      case 'velocity': velocities.set(id, new Vector3(command.x, 0, command.z)); break;
       case 'setPosition': current?.nodes.get(command.id)?.position.set(command.x, command.y, command.z); break;
       case 'moveObject': current?.nodes.get(command.id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
       case 'move': current?.nodes.get(id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
@@ -235,6 +231,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       scripts.get(actor)?.event('onTriggerEnter', () => payload(actor, trigger));
     }, id => velocities.get(id));
     clearKeys();
+    velocities.clear();
     accumulator = 0;
     nextSceneId = undefined;
     projectData = project;

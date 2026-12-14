@@ -72,7 +72,7 @@ function onUpdate() {
 }
 ```
 
-公開プロパティを `{"message":"開始"}` にすると、再生時にログへ表示されます。ほかに `onAction(uiNodeId)`、`onTriggerEnter(otherNodeId)`、`onDestroy()` が使えます。APIには `api.position`、`api.setText(nodeId, text)`、`api.playSound(assetId)`、`api.loadScene(sceneId)` があります。フレーム更新はWorkerが空いているときに送られます。`api.setMoveVelocity(x, z)` は、動的コライダーの水平速度を指定し、壁との衝突を反映します。停止するときは両方を0にします。`api.move(x, y, z)` は座標を直接変更します。
+公開プロパティを `{"message":"開始"}` にすると、再生時にログへ表示されます。ほかに `onAction(uiNodeId)`、`onTriggerEnter(otherNodeId)`、`onDestroy()` が使えます。APIには `api.position`、`api.setText(nodeId, text)`、`api.playSound(assetId)`、`api.loadScene(sceneId)` があります。フレーム更新はWorkerが空いているときに送られます。`api.setMoveVelocity(x, z)` は、動的コライダーの水平速度を指定し、壁との衝突を反映します。各軸の指定範囲は -20〜20 です。ゲームUIのボタンなどから速度を設定でき、停止するときは両方を0にします。`api.move(x, y, z)` は座標を直接変更します。
 
 スクリプトはQuickJS WASM内で実行し、Workerとの間でデータだけを渡します。スクリプトからDOM・ネットワーク・ファイルに直接アクセスするAPIはありません。例外や時間制限を超えたスクリプトは停止し、エディタにエラーを表示します。
 
