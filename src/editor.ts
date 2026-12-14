@@ -1,4 +1,5 @@
 import { editorSettings } from './editor-settings';
+import { needsCpp } from './prepare-cpp-project';
 import { touchGameplay } from './touch-controls';
 import { enableTransformInput } from './transform-input';
 import { enableHierarchyDrag } from './hierarchy-drag';
@@ -139,7 +140,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     return error instanceof Error ? error.message : String(error);
   }
 
-  function applyPending(nextPlaying: boolean, feedback: HTMLElement) {
+  function applyPending(feedback: HTMLElement) {
     if (playing || !editorSettings.autoApplyBeforeRun) return true;
     pruneDrafts();
     if (!componentDrafts.size) return true;
@@ -176,7 +177,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
 
     componentDrafts.clear();
-    load(validated, nextPlaying);
+    load(validated, false);
     if (JSON.stringify(previous.project) !== JSON.stringify(validated)) {
       history.record(previous);
       refreshHistory();
@@ -351,10 +352,11 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     renderAssets();
   }
 
-  function load(next: Project, nextPlaying: boolean) {
+  function load(next: Project, nextPlaying: boolean, prepared?: { project: Project; files: AssetFiles }) {
     resetHierarchyDrag();
     view.detach();
-    loaded = runtime.load(next, nextPlaying, files, nextPlaying ? next.startSceneId : editingScene(next).id);
+    loaded = runtime.load(prepared?.project ?? next, nextPlaying, prepared?.files ?? files,
+      nextPlaying ? next.startSceneId : editingScene(next).id);
     const scene = loaded;
     void scene.ready.then(() => {
       if (loaded === scene && !playing) view.highlight(selected);
@@ -539,10 +541,35 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
     commitTransform(node.id, transform);
   };
-  play.onclick = () => {
+  async function prepareRun(target: Project, assets: AssetFiles, signal: AbortSignal,
+    progress: (message: string, percent: number) => void) {
+    if (!needsCpp(target)) {
+      return { project: target, files: assets };
+    }
+    return (await import('./prepare-cpp')).prepareCpp(target, assets, signal, progress);
+  }
+
+  play.onclick = async () => {
     if (view.dragging || busy) return;
-    if (playing) load(project, false);
-    else if (applyPending(true, status) && !playing) load(project, true);
+    if (playing) { load(project, false); return; }
+    if (!applyPending(status)) return;
+    busy = true;
+    play.disabled = true;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    window.addEventListener('pagehide', abort, { once: true });
+    try {
+      const prepared = await prepareRun(project, selectedFiles(), controller.signal, message => {
+        status.textContent = message;
+      });
+      load(project, true, prepared);
+    } catch (error) {
+      status.textContent = `再生できません — ${errorMessage(error)}`;
+    } finally {
+      window.removeEventListener('pagehide', abort);
+      busy = false;
+      play.disabled = false;
+    }
   };
   function renderAssets() {
     const list = element('asset-list');
@@ -640,7 +667,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     exportStatus.hidden = false;
     clearExport();
     progress.hidden = true;
-    if (!applyPending(false, exportStatus)) return;
+    if (!applyPending(exportStatus)) return;
     const controller = new AbortController();
     exporting = controller;
     updateBuild('ビルドの準備中', 0);
@@ -655,10 +682,11 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     const snapshot = project;
     const bytes = selectedFiles();
     try {
+      const prepared = await prepareRun(snapshot, bytes, controller.signal, updateBuild);
       const generator = android
         ? (await import('./android-export')).exportAndroid
         : (await import('./windows-export')).exportWindows;
-      const result = await generator(snapshot, bytes, controller.signal, updateBuild);
+      const result = await generator(prepared.project, prepared.files, controller.signal, updateBuild);
       download.download = exportFilename;
       exportUrl = URL.createObjectURL(result);
       download.href = exportUrl;

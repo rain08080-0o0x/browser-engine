@@ -1,10 +1,32 @@
 # ゲームスクリプトと公開変数
 
-オブジェクトのインスペクターで「ゲームスクリプト」を開き、JavaScript、C++、C#から選びます。JavaScriptは直接入力できます。C++とC#の選択肢は、以下のABIに合う単体のコンパイル済み `.wasm` を使います。「素材を追加」で読み込み、スクリプト欄でその素材を選んで適用します。
+オブジェクトのインスペクターで「ゲームスクリプト」を開きます。JavaScriptとC++は「コードを開く」から直接入力できます。「C++（コンパイル済みWasm）」と「C#（互換Wasmのみ）」では、以下のABIに合う単体の `.wasm` を素材から選びます。
 
 速度など編集時に変えたい値は「公開変数」に名前、型、値を追加します。数値、文字列、真偽値、Vector3（XYZ）を保存でき、同じスクリプトを使うオブジェクトごとに異なる値を設定できます。JavaScriptでは `properties.speed` のように読み、Wasmでは下記APIを使います。タイマーや途中経過など実行中の状態はコード内の変数で管理します。
 
-## C++のビルド例
+## サイト内でC++を書く
+
+1. 「C++（コード入力）」を選び、「コードを開く」を押します。
+2. コードを書いて「入力を反映」で閉じ、「再生」または「ビルド」を押します。自動適用を無効にしている場合は、先に「スクリプトを適用」を押します。
+3. コンパイルエラーには `Script.cpp:行:列` が表示されます。対象のシーン名とオブジェクト名を確認して修正します。
+
+```cpp
+void onStart() {
+  engine::log("C++ で開始");
+}
+
+void onUpdate(double seconds) {
+  if (engine::isPressed("KeyD")) {
+    engine::move(engine::number("speed", 3.0) * seconds, 0, 0);
+  }
+}
+```
+
+`browser_engine.hpp` は自動で読み込まれます。使える関数は `engine::log`、`engine::move`、`engine::setMoveVelocity`、`engine::number`、`engine::isPressed` などです。最初のコンパイルでは約28 MiBのコンパイラ関連ファイルを取得します。コードはブラウザ内でコンパイルされ、サーバーに送信されません。Windows ZIPとAndroid APKには実行用モジュールが入ります。
+
+C++20の単一ソースに対応します。C++標準ライブラリ、外部ライブラリ、例外、RTTI、動的なグローバル初期化は対象外です。初期化処理は `onStart` などに書いてください。
+
+## 外部でC++をコンパイルする例
 
 ```sh
 clang++ --target=wasm32-unknown-unknown -Oz -nostdlib \
@@ -14,7 +36,7 @@ clang++ --target=wasm32-unknown-unknown -Oz -nostdlib \
 
 LLVMのClangとwasm-ldが必要です。コンパイル済みの例もダウンロードできます。[wasmdemo.wasm](https://rain08080-0o0x.github.io/browser-engine/examples/wasmdemo.wasm)取り込んだモジュールの公開変数に数値の `speed` と文字列の `message` を設定すると、再生時にメッセージをログに出し、X方向へ移動します。
 
-C#の選択肢でも同じWasm ABIを使います。C#ツールチェーンがこのABIの単体モジュールを出力できる場合に読み込めます。通常の .NET ブラウザ出力、DLL、UnityのC#スクリプトはこの形式と異なります。.NETランタイム一式を読み込む機能と `.cs`／`.cpp` の自動コンパイルは未実装です。
+C#の選択肢でも同じWasm ABIを使います。C#ツールチェーンがこのABIの単体モジュールを出力できる場合に読み込めます。通常の .NET ブラウザ出力、DLL、UnityのC#スクリプトはこの形式と異なります。.NETランタイム一式を読み込む機能と `.cs` の自動コンパイルは未実装です。
 
 ## Wasm ABI
 

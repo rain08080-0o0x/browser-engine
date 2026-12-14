@@ -240,3 +240,5 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 #export-progress { display: flex; align-items: center; gap: 8px; flex-basis: 100%; }
 #export-progress progress { width: min(100%, 20rem); height: .8rem; accent-color: #ffb76f; }
 #export-progress span { min-width: 4ch; font-variant-numeric: tabular-nums; }
+
+#export-status { white-space: pre-wrap; overflow-wrap: anywhere; }

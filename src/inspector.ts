@@ -86,14 +86,23 @@ export function renderComponents(
   code.rows = 12;
   code.spellcheck = false;
   code.setAttribute('aria-label', 'ゲームスクリプト');
-  code.value = script?.source ?? 'function onStart() { api.log("開始"); }';
+  const jsExample = 'function onStart() { api.log("開始"); }';
+  const cppExample = 'void onStart() {\n  engine::log("C++ で開始");\n}';
   const codeEditor = createCodeDialog(node.name, code);
   const language = document.createElement('select');
   language.setAttribute('aria-label', 'スクリプト言語');
   language.add(new Option('JavaScript', 'javascript'));
-  language.add(new Option('C++（コンパイル済みWasm）', 'cpp'));
+  language.add(new Option('C++（コード入力）', 'cpp'));
+  language.add(new Option('C++（コンパイル済みWasm）', 'cpp-wasm'));
   language.add(new Option('C#（互換Wasmのみ）', 'csharp'));
-  language.value = script?.language ?? 'javascript';
+  language.value = script?.language === 'cpp' && script.assetId ? 'cpp-wasm' : script?.language ?? 'javascript';
+  const sources = {
+    javascript: !script?.language || script.language === 'javascript' ? script?.source ?? jsExample : jsExample,
+    cpp: script?.language === 'cpp' && (!script.assetId || (script.source && script.source !== jsExample))
+      ? script.source : cppExample,
+  };
+  let activeSource: keyof typeof sources = language.value === 'cpp' ? 'cpp' : 'javascript';
+  code.value = sources[activeSource];
   const assetPick = document.createElement('select');
   assetPick.setAttribute('aria-label', 'WebAssemblyファイル');
   assetPick.add(new Option('Wasm素材を選ぶ', ''));
@@ -103,11 +112,19 @@ export function renderComponents(
   hint.textContent = '素材から、このエンジンのABIに対応する .wasm を取り込んで選択します。';
   const fields = createVariableFields(script?.properties ?? {});
   function changeLanguage() {
-    const compiled = language.value !== 'javascript';
+    const cpp = language.value === 'cpp';
+    const compiled = language.value === 'cpp-wasm' || language.value === 'csharp';
+    if (!compiled) {
+      sources[activeSource] = code.value;
+      activeSource = cpp ? 'cpp' : 'javascript';
+      code.value = sources[activeSource];
+    }
+    hint.textContent = cpp ? '再生・ビルド時にこのブラウザでコンパイルします。最初にコンパイラを取得します。'
+      : '素材から、このエンジンのABIに対応する .wasm を取り込んで選択します。';
     assetPick.hidden = !compiled;
     assetPick.required = compiled;
     codeEditor.open.hidden = compiled;
-    hint.hidden = !compiled;
+    hint.hidden = !compiled && !cpp;
   }
   language.onchange = changeLanguage;
   changeLanguage();
@@ -165,10 +182,10 @@ export function renderComponents(
         if (!scriptForm.reportValidity()) throw new Error('ゲームスクリプトと公開変数の入力を確認してください。');
         const properties = fields.read();
         if (!properties) throw new Error('公開変数の名前を確認してください。');
-        const scriptLanguage = language.value as NonNullable<typeof currentScript>['language'];
+        const scriptLanguage = (language.value === 'cpp-wasm' ? 'cpp' : language.value) as NonNullable<typeof currentScript>['language'];
         currentScript = {
           type: 'script', language: scriptLanguage, source: code.value, properties,
-          ...(scriptLanguage !== 'javascript' ? { assetId: assetPick.value } : {}),
+          ...(assetPick.required ? { assetId: assetPick.value } : {}),
         };
         const index = next.findIndex(component => component?.type === 'script');
         next = [...next];

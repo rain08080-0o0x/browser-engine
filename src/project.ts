@@ -108,7 +108,7 @@ const schema = z.object({
             }
           }
         }
-        if (component.type === 'script' && (component.language === 'cpp' || component.language === 'csharp') &&
+        if (component.type === 'script' && (component.language === 'csharp' || (component.language === 'cpp' && component.assetId)) &&
           (!component.assetId || assets.get(component.assetId)?.kind !== 'wasm')) {
           invalid('スクリプトのWebAssembly素材がありません。', [...path, nodeIndex, 'components']);
         }

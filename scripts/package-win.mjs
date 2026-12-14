@@ -5,20 +5,30 @@ import { execFileSync } from 'node:child_process';
 
 import { parseArchive } from '../src/archive.ts';
 import { parseProject } from '../src/project.ts';
+import { needsCpp, prepareCppProject } from '../src/prepare-cpp-project.ts';
 
 const template = process.argv[2] === '--template';
 const projectPath = template ? 'src/demo.json' : process.argv[2] ?? 'src/demo.json';
 const imported = projectPath.toLowerCase().endsWith('.zip');
-const { project, files } = imported
+let { project, files } = imported
   ? await parseArchive(await readFile(projectPath))
   : { project: parseProject(JSON.parse(await readFile(projectPath, 'utf8'))), files: {} };
 if (!imported && project.assets.length) throw new Error('Use a project ZIP for projects with assets.');
+if (!template && needsCpp(project)) {
+  const { createCppCompiler } = await import('../src/cpp-compiler.ts');
+  const compiler = await createCppCompiler(await readFile('src/browser_engine.hpp', 'utf8'));
+  ({ project, files } = await prepareCppProject(project, files, new AbortController().signal,
+    message => console.log(message), compiler));
+}
 const electron = JSON.parse(await readFile('node_modules/electron/package.json', 'utf8'));
 const output = resolve('out');
 await mkdir(output, { recursive: true });
 const staging = await mkdtemp(join(output, 'packaging-'));
 try {
-  await cp('dist', join(staging, 'dist'), { recursive: true });
+  await cp('dist', join(staging, 'dist'), {
+    recursive: true,
+    filter: source => resolve(source) !== resolve('dist/compiler'),
+  });
   if (!template) await writeFile(join(staging, 'dist/game.json'), JSON.stringify(project));
   await mkdir(join(staging, 'dist', 'assets'), { recursive: true });
   for (const [hash, bytes] of Object.entries(files)) {
