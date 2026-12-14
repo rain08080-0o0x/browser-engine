@@ -3,6 +3,7 @@
 ブラウザで小さな3Dゲームを制作し、Windows x64・Android向けに出力するゲームエンジンです。
 
 - [開発計画とタスク一覧](docs/plan.md)
+- [Prefab・デバッグ・キャラクター操作の仕様・設計・工数](docs/engine-expansion/implementation-plan.md)
 - [設計書](docs/design.md)
 - [検証・運用手順書](docs/verification.md)
 - [タスク1の確定仕様と残項目](docs/task-01.md)
