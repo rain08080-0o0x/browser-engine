@@ -256,3 +256,13 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
   .prefab-layout { grid-template-columns: 1fr; }
   .prefab-tree { max-height: 22dvh; overflow: auto; }
 }
+
+#runtime-debug, #console-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+#runtime-debug { flex-basis: 100%; }
+#runtime-debug :is(button, label), #console-filters :is(button, label) { margin: 0; }
+#debug-transform { font-variant-numeric: tabular-nums; }
+#script-log > li { padding-block: .25rem; white-space: pre-wrap; }
+.console-entry-meta { display: block; color: #a5b4c9; }
+#script-log > li[data-level="error"] > small { color: #ff9d9d; }
+#script-log > li[data-level="warning"] > small { color: #ffbf69; }
+#script-log > li button { display: inline-block; margin: 0 0 0 .4rem; }

@@ -40,6 +40,7 @@ export function createScene(
   let shadow: ShadowGenerator | undefined;
   const shadowCasters = new Set<AbstractMesh>();
   const cleanup = new Map<string, () => void>();
+  let animationsPaused = false;
   const physics = editing ? undefined : createPhysics(movement, scriptedVelocity, dispatch, onTrigger);
 
   function add(source: SceneNode) {
@@ -173,7 +174,27 @@ export function createScene(
     }
     scene.activeCamera = cameras.get(data.activeCameraId)!;
     return {
-      scene, nodes, cameras, ready: Promise.all(pending),
+      scene, nodes, cameras, colliderBounds: () => physics?.bounds() ?? [],
+      setPaused(paused: boolean) {
+        if (animationsPaused === paused) return;
+        animationsPaused = paused;
+        scene.animationTimeScale = 0;
+        if (!paused) scene.onAfterRenderObservable.addOnce(() => {
+          if (!animationsPaused) scene.animationTimeScale = 1;
+        });
+      },
+      stepAnimations(seconds: number) {
+        for (const group of scene.animationGroups) {
+          const animation = group.targetedAnimations[0]?.animation;
+          const active = group.animatables[0];
+          if (!animation || !active) continue;
+          const span = group.to - group.from;
+          const next = active.masterFrame + seconds * animation.framePerSecond * group.speedRatio;
+          group.goToFrame(group.loopAnimation && span > 0 && next > group.to
+            ? group.from + (next - group.from) % span : Math.min(group.to, next));
+        }
+      },
+      ready: Promise.all(pending),
       add,
       remove(id: string) { cleanup.get(id)?.(); },
       grounded: (id: string) => physics?.grounded(id) ?? false,

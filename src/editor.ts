@@ -1,3 +1,4 @@
+import { createDebugPanel } from './debug-panel';
 import { detachPrefab, discardedOverrides, findPrefab, placePrefab, registerPrefab, resetPrefabOverrides, updatePrefab } from './prefab';
 import { openPrefabEditor } from './prefab-editor';
 import { editorSettings } from './editor-settings';
@@ -59,6 +60,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     target.scenes.find(scene => scene.id === editingSceneId) ?? startScene(target);
   const sceneSelect = element<HTMLSelectElement>('scene-select');
   const form = element<HTMLFormElement>('transform');
+  const debuggerPanel = createDebugPanel(runtime.debug, id => { select(id); setMobilePanel('inspector'); });
   const play = element<HTMLButtonElement>('play');
   const open = element<HTMLInputElement>('open');
   const status = element('status');
@@ -385,7 +387,10 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     void scene.ready.then(() => {
       if (loaded === scene && !playing) view.highlight(selected);
     }).catch(error => {
-      if (loaded === scene) status.textContent = `モデルの読み込みに失敗しました — ${String(error)}`;
+      if (loaded === scene) {
+        status.textContent = `モデルの読み込みに失敗しました — ${String(error)}`;
+        runtime.debug.report(errorMessage(error), 'error', undefined, '素材');
+      }
     });
     project = next;
     editingSceneId = editingScene().id;
@@ -406,6 +411,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     element<HTMLButtonElement>('sample').disabled = playing;
     status.textContent = playing ? (touchGameplay ? '画面のスティックで移動' : 'WASD または矢印キーで移動') : project.name;
     renderEditorUi();
+    debuggerPanel.refresh();
     if (playing) canvas.focus({ preventScroll: true });
     else {
       view.attach(loaded, nodes());
@@ -565,6 +571,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     if (!event.persisted) {
       window.removeEventListener('keydown', shortcuts);
       view.detach();
+      debuggerPanel.dispose();
       editorUi?.dispose();
     }
   });
@@ -606,6 +613,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       load(project, true, prepared);
     } catch (error) {
       status.textContent = `再生できません — ${errorMessage(error)}`;
+      if (!controller.signal.aborted) runtime.debug.report(errorMessage(error), 'error', undefined, '再生準備・コンパイル');
     } finally {
       window.removeEventListener('pagehide', abort);
       busy = false;
@@ -865,6 +873,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       updateBuild(`${format}の作成が完了しました`, 100);
     } catch (error) {
       progress.hidden = true;
+      if (!controller.signal.aborted) runtime.debug.report(errorMessage(error), 'error', undefined, 'ビルド・コンパイル');
       exportStatus.textContent = controller.signal.aborted ? 'ビルドを中止しました' :
         `ビルド失敗 — ${error instanceof Error ? error.message : String(error)}`;
     } finally {

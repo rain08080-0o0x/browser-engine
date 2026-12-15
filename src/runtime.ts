@@ -7,7 +7,12 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { startScene, type Project, type AssetFiles } from './project';
 import { createScene } from './scene';
+import { createRuntimeColliderPreview, type ColliderPreviewMode } from './collider-preview';
 import { createTouchControls } from './touch-controls';
+
+const fixedSeconds = 1 / 60;
+type DebugState = 'running' | 'pausing' | 'paused' | 'stepping';
+type LogLevel = 'log' | 'warning' | 'error';
 
 export function createRuntime(canvas: HTMLCanvasElement) {
   const engine = new Engine(canvas, true);
@@ -17,6 +22,20 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   let audioStarted = false;
   let accumulator = 0;
   let running = false;
+  let debugState: DebugState = 'running';
+  let debugDeadline = 0;
+  let debugBudget = 0;
+  let debugFrame = 0;
+  let sceneSerial = 0;
+  let nodeRevision = 0;
+  let debugSelection = '';
+  let previewMode: ColliderPreviewMode = 'off';
+  let preview: ReturnType<typeof createRuntimeColliderPreview> | undefined;
+  let stepKeys: string[] | undefined;
+  let stagedKeys: string[] = [];
+  const nodeNames = new Map<string, string>();
+  const pendingAssets = new Set<Promise<unknown>>();
+  const player = new URLSearchParams(location.search).get('mode') === 'player';
   const diagnosticsEnabled = new URLSearchParams(location.search).get('diagnostics') === '1';
   let controlledNodeId: string | undefined;
   if (diagnosticsEnabled) {
@@ -33,12 +52,23 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   let assetFiles: AssetFiles = {};
   const diagnostics = document.getElementById('script-log')!;
   const scripts = new Map<string, ReturnType<typeof createScriptHost>>();
-  function report(message: string) {
+  const retiringScripts = new Set<ReturnType<typeof createScriptHost>>();
+  function report(message: string, level: LogLevel = 'error', nodeId?: string, category = '実行') {
+    if (player && !diagnosticsEnabled) return;
     const row = document.createElement('li');
-    row.textContent = message;
+    row.dataset.level = level;
+    row.dataset.scene = String(sceneSerial);
+    row.dataset.sceneName = sceneData?.name ?? '';
+    row.dataset.category = category;
+    row.dataset.time = new Date().toLocaleTimeString();
+    if (nodeId) {
+      row.dataset.node = nodeId;
+      row.dataset.nodeName = nodeNames.get(nodeId) ?? nodeId;
+    }
+    row.textContent = message.slice(0, 2000);
     diagnostics.append(row);
-    if (diagnostics.children.length > 50) diagnostics.firstElementChild?.remove();
-    document.getElementById('diagnostics')!.hidden = false;
+    if (diagnostics.children.length > 500) diagnostics.firstElementChild?.remove();
+    if (player) document.getElementById('diagnostics')!.hidden = false;
   }
   const keys = new Set<string>();
   const touch = createTouchControls(document.getElementById('touch-controls')!, () => {
@@ -47,7 +77,9 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   });
   const velocities = new Map<string, Vector3>();
   const movementKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
-  const pressed = (...codes: string[]) => Number(codes.some(code => keys.has(code) || touch.keys.has(code)));
+  const liveKeys = () => Array.from(new Set([...keys, ...touch.keys]));
+  const pressed = (...codes: string[]) => Number(codes.some(code =>
+    stepKeys ? stepKeys.includes(code) : keys.has(code) || touch.keys.has(code)));
   function movement() {
     const x = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft');
     const z = pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown');
@@ -55,26 +87,37 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   }
   function onKeyDown(event: KeyboardEvent) {
     if (!running || event.ctrlKey || event.metaKey || event.altKey || !event.code) return;
-    startAudio();
+    if (debugState === 'running') startAudio();
     if (movementKeys.has(event.code) || event.code === 'Space') event.preventDefault();
     keys.add(event.code);
   }
   const onKeyUp = (event: KeyboardEvent) => { keys.delete(event.code); };
   const clearKeys = () => { keys.clear(); touch.reset(); };
   canvas.addEventListener('keydown', onKeyDown);
-  canvas.addEventListener('blur', clearKeys);
+  function onCanvasBlur() {
+    if (debugState === 'paused') stagedKeys = liveKeys();
+    clearKeys();
+  }
+  canvas.addEventListener('blur', onCanvasBlur);
   window.addEventListener('keyup', onKeyUp);
   function onVisibilityChange() {
     clearKeys();
     accumulator = 0;
-    ui?.setPaused(document.hidden);
+    stagedKeys = [];
+    syncPause();
   }
   document.addEventListener('visibilitychange', onVisibilityChange);
   const observer = new ResizeObserver(() => engine.resize());
   observer.observe(canvas);
 
+  function syncPause() {
+    const paused = document.hidden || debugState !== 'running';
+    current?.setPaused(paused);
+    ui?.setPaused(paused);
+  }
+
   function startAudio() {
-    if (!ui || audioStarted) return;
+    if (!ui || audioStarted || debugState !== 'running') return;
     audioStarted = true;
     ui.startAudio();
   }
@@ -104,7 +147,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       grounded: current?.grounded(id) ?? false,
       position: nodes?.get(id)?.position.asArray() ?? [0, 0, 0],
       positions: nodes ? Array.from(nodes, ([nodeId, node]) => [nodeId, node.position.asArray()]) : [],
-      keys: Array.from(new Set([...keys, ...touch.keys])),
+      keys: stepKeys ?? liveKeys(),
       argument,
     };
   }
@@ -112,13 +155,14 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   function closeScripts() {
     for (const [id, script] of scripts) script.dispose(payload(id));
     scripts.clear();
+    retiringScripts.clear();
   }
 
   function startScript(node: SceneNode, spawned = false) {
     const definition = node.components.find(component => component.type === 'script');
     if (!definition) return;
     if (scripts.size >= 16) {
-      report(`${node.name}: 1シーンで実行できるスクリプトは16個です。`);
+      report(`${node.name}: 1シーンで実行できるスクリプトは16個です。`, 'warning', node.id);
       return;
     }
     const owner = current;
@@ -132,12 +176,12 @@ export function createRuntime(canvas: HTMLCanvasElement) {
         message => {
           if (current !== owner) return;
           velocities.delete(node.id);
-          report(`${node.name}: ${message}`);
+          report(`${node.name}: ${message}`, 'error', node.id, 'スクリプト');
         });
       scripts.set(node.id, script);
       if (spawned) script.event('onSpawn', () => payload(node.id, node.id));
       script.event('onStart', () => payload(node.id));
-    } catch (error) { report(`${node.name}: ${String(error)}`); }
+    } catch (error) { report(`${node.name}: ${String(error)}`, 'error', node.id, 'スクリプト'); }
   }
 
   function destroy(id: string, notify = true) {
@@ -145,17 +189,23 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     const target = current.nodes.get(id);
     if (!target) return;
     if (current.scene.activeCamera?.isDescendantOf(target)) {
-      report('使用中のカメラを含むオブジェクトは削除できません。');
+      report('使用中のカメラを含むオブジェクトは削除できません。', 'warning', id);
       return;
     }
     const removed = Array.from(current.nodes).filter(([, node]) => node === target || node.isDescendantOf(target));
     for (const [nodeId] of removed) {
-      scripts.get(nodeId)?.dispose(payload(nodeId, nodeId), notify);
+      const script = scripts.get(nodeId);
+      if (script) {
+        script.dispose(payload(nodeId, nodeId), notify);
+        retiringScripts.add(script);
+      }
       scripts.delete(nodeId);
+      nodeNames.delete(nodeId);
       velocities.delete(nodeId);
       ui?.removeNode(nodeId);
     }
     for (const [nodeId] of removed.reverse()) current.remove(nodeId);
+    nodeRevision++;
   }
 
   function spawn(command: Extract<ScriptCommand, { type: 'spawn' }>) {
@@ -185,6 +235,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       for (const node of instances) {
         const ready = owner.add(node);
         added.push(node.id);
+        nodeNames.set(node.id, node.name);
+        trackAssets(ready);
         void ready.catch(error => {
           if (current === owner && owner.nodes.has(node.id)) {
             report(`生成したモデルの読み込みに失敗しました: ${String(error)}`);
@@ -195,14 +247,17 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       for (const node of instances) {
         if (node.parentId !== null) owner.nodes.get(node.id)!.parent = owner.nodes.get(node.parentId)!;
       }
+      nodeRevision++;
       for (const node of instances) startScript(node, true);
     } catch (error) {
-      for (const id of added.reverse()) owner.remove(id);
+      for (const id of added.reverse()) { owner.remove(id); nodeNames.delete(id); }
+      nodeRevision++;
       report(`オブジェクトを生成できません: ${String(error)}`);
     }
   }
 
   function applyScript(id: string, command: ScriptCommand) {
+    if (debugState !== 'running' && debugBudget-- <= 0) return;
     switch (command.type) {
       case 'spawn': spawn(command); break;
       case 'destroy': destroy(command.id); break;
@@ -211,7 +266,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       case 'setPosition': current?.nodes.get(command.id)?.position.set(command.x, command.y, command.z); break;
       case 'moveObject': current?.nodes.get(command.id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
       case 'move': current?.nodes.get(id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
-      case 'log': report(`${id}: ${command.text}`); break;
+      case 'log': report(`${id}: ${command.text}`, 'log', id, 'スクリプト'); break;
       case 'scene':
         if (projectData?.scenes.some(scene => scene.id === command.id)) nextSceneId ??= command.id;
         break;
@@ -224,7 +279,13 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     }
   }
 
-  function load(project: Project, playing: boolean, files: AssetFiles = {}, sceneId = project.startSceneId) {
+  function trackAssets(ready: Promise<unknown>) {
+    pendingAssets.add(ready);
+    void ready.then(() => pendingAssets.delete(ready), () => pendingAssets.delete(ready));
+  }
+
+  function load(project: Project, playing: boolean, files: AssetFiles = {}, sceneId = project.startSceneId,
+    transition = false) {
     const source = project.scenes.find(scene => scene.id === sceneId) ?? startScene(project);
     const next = createScene(engine, source, movement, !playing, project.assets, files, dispatch, (trigger, actor) => {
       scripts.get(trigger)?.event('onTriggerEnter', () => payload(trigger, actor));
@@ -236,8 +297,23 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     nextSceneId = undefined;
     projectData = project;
     sceneData = source;
+    sceneSerial++;
+    nodeRevision++;
+    debugSelection = '';
+    nodeNames.clear();
+    for (const node of source.nodes) nodeNames.set(node.id, node.name);
+    pendingAssets.clear();
+    if (playing) trackAssets(next.ready);
+    if (!transition) {
+      debugState = 'running';
+      debugFrame = 0;
+      stepKeys = undefined;
+      stagedKeys = [];
+    }
     assetFiles = files;
     closeScripts();
+    preview?.dispose();
+    preview = undefined;
     current?.dispose();
     ui?.dispose();
     ui = undefined;
@@ -256,49 +332,128 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       ui = createGameUi(overlay, source, project.assets, files, dispatch, action => {
         for (const [id, script] of scripts) script.event('onAction', () => payload(id, action));
       });
-      diagnostics.replaceChildren();
-      document.getElementById('diagnostics')!.hidden = true;
+      if (!transition && diagnosticsEnabled) diagnostics.replaceChildren();
+      if (!player) {
+        preview = createRuntimeColliderPreview(next.scene, next.colliderBounds);
+        preview.set(previewMode, debugSelection);
+      }
       for (const node of source.nodes) startScript(node);
       ui.mount(score);
+      syncPause();
     }
     return next;
   }
 
+  function tick(step: boolean) {
+    if (!current) return;
+    current.update(fixedSeconds);
+    if (step) current.stepAnimations(fixedSeconds);
+    for (const [id, script] of scripts) script.event('onUpdate', () => payload(id, fixedSeconds), step);
+    debugFrame++;
+  }
+
+  function transitionScene() {
+    if (!nextSceneId || !projectData) return false;
+    const target = nextSceneId;
+    nextSceneId = undefined;
+    try {
+      const next = load(projectData, true, assetFiles, target, true);
+      if (debugState === 'running') canvas.focus({ preventScroll: true });
+      startAudio();
+      void next.ready.catch(error => {
+        if (current === next) report(`モデルの読み込みに失敗しました: ${String(error)}`);
+      });
+      return true;
+    } catch (error) {
+      report(`シーンの切り替えに失敗しました: ${String(error)}`);
+      return false;
+    }
+  }
+
+  function settleDebug() {
+    const pending = [...scripts.values(), ...retiringScripts].filter(script => !script.idle);
+    const exhausted = debugBudget < 0 || performance.now() >= debugDeadline;
+    if (!exhausted && (pending.length || pendingAssets.size)) return;
+    if (exhausted) {
+      report('デバッグ更新の処理待ちが上限に達しました。', 'warning', undefined, 'デバッグ');
+      for (const script of pending) script.cancel('デバッグ更新がタイムアウトしました。');
+    }
+    if (!exhausted && transitionScene()) return;
+    nextSceneId = undefined;
+    stepKeys = undefined;
+    stagedKeys = [];
+    clearKeys();
+    debugState = 'paused';
+  }
+
+  function togglePause() {
+    if (!running || debugState === 'stepping' || debugState === 'pausing') return;
+    const wasPaused = debugState === 'paused';
+    debugState = wasPaused ? 'running' : 'pausing';
+    debugDeadline = performance.now() + 2000;
+    debugBudget = 256;
+    clearKeys();
+    stagedKeys = [];
+    accumulator = 0;
+    syncPause();
+    if (wasPaused) { canvas.focus({ preventScroll: true }); startAudio(); }
+    else settleDebug();
+  }
+
+  function stepFrame() {
+    if (!running || debugState !== 'paused' || document.hidden) return;
+    stepKeys = document.activeElement === canvas ? liveKeys() : stagedKeys;
+    debugState = 'stepping';
+    debugDeadline = performance.now() + 2000;
+    debugBudget = 256;
+    tick(true);
+    settleDebug();
+  }
+
   engine.runRenderLoop(() => {
     if (!current) return;
+    for (const script of retiringScripts) if (script.idle) retiringScripts.delete(script);
     if (running && !document.hidden) {
-      accumulator = Math.min(accumulator + engine.getDeltaTime() / 1000, 4 / 60);
-      for (let count = 0; accumulator >= 1 / 60 && count < 4; count++) {
-        current.update(1 / 60);
-        for (const [id, script] of scripts) script.event('onUpdate', () => payload(id, 1 / 60));
-        accumulator -= 1 / 60;
-        if (nextSceneId) break;
-      }
-    }
-    if (nextSceneId && projectData) {
-      const target = nextSceneId;
-      nextSceneId = undefined;
-      try {
-        const next = load(projectData, true, assetFiles, target);
-        canvas.focus({ preventScroll: true });
-        startAudio();
-        void next.ready.catch(error => { console.error('Scene asset load failed', error); });
-      } catch (error) { console.error('Scene transition failed', error); }
+      if (debugState === 'running') {
+        accumulator = Math.min(accumulator + engine.getDeltaTime() / 1000, 4 * fixedSeconds);
+        for (let count = 0; accumulator >= fixedSeconds && count < 4; count++) {
+          tick(false);
+          accumulator -= fixedSeconds;
+          if (nextSceneId) break;
+        }
+        transitionScene();
+      } else if (debugState !== 'paused') settleDebug();
     }
     current.scene.render();
   });
 
   return {
     load,
+    debug: {
+      report,
+      togglePause,
+      stepFrame,
+      select(id: string) { debugSelection = id; preview?.set(previewMode, debugSelection); },
+      setPreview(mode: ColliderPreviewMode) { previewMode = mode; preview?.set(previewMode, debugSelection); },
+      snapshot() {
+        const node = current?.nodes.get(debugSelection);
+        return {
+          running, state: debugState, frame: debugFrame, scene: sceneSerial, revision: nodeRevision,
+          names: nodeNames as ReadonlyMap<string, string>, selected: debugSelection,
+          position: node?.position.asArray(), grounded: node && current?.grounded(debugSelection),
+        };
+      },
+    },
     dispose() {
       observer.disconnect();
       touch.dispose();
       canvas.removeEventListener('pointerdown', startAudio);
       canvas.removeEventListener('keydown', onKeyDown);
-      canvas.removeEventListener('blur', clearKeys);
+      canvas.removeEventListener('blur', onCanvasBlur);
       window.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       closeScripts();
+      preview?.dispose();
       ui?.dispose();
       current?.dispose();
       engine.dispose();

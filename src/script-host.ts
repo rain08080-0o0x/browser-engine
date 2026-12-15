@@ -96,9 +96,11 @@ export function createScriptHost(
   };
   worker.postMessage({ kind: 'init', source, properties, spawnPrefix });
   return {
-    event(name: EventName, payload: () => ScriptPayload) {
+    get idle() { return finished || (!inFlight && events.length === 0); },
+    cancel(message: string) { fail(message); },
+    event(name: EventName, payload: () => ScriptPayload, step = false) {
       if (finished || disposing || events.length >= 16) return;
-      if (name === 'onUpdate' && (inFlight || events.length)) return;
+      if (!step && name === 'onUpdate' && (inFlight || events.length)) return;
       events.push({ name, payload });
       pump();
     },

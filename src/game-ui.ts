@@ -22,18 +22,19 @@ export function createGameUi(
   }
   function play(id: string, volume = 1, loop = false, owner?: string) {
     const url = assetUrl(id);
-    if (!url) return;
+    if (!url || (paused && !loop)) return;
     if (sounds.size >= 32) return;
     const audio = new Audio(url);
     audio.volume = volume;
     audio.loop = loop;
     audio.onended = () => { sounds.delete(audio); };
     sounds.set(audio, owner);
-    void audio.play().catch(() => { sounds.delete(audio); });
+    if (!paused) void audio.play().catch(() => { sounds.delete(audio); });
   }
   type Widget = { id: string; kind: 'text' | 'button' | 'image'; text: string; left: number; top: number; assetId?: string };
   let score = 0;
   let mounted = false;
+  let paused = false;
   function addWidget(component: Widget, actions: readonly GameAction[] = []) {
     const old = widgets.get(component.id);
     if (old) {
@@ -53,7 +54,7 @@ export function createGameUi(
       labels.set(widget, component.text);
       widget.textContent = component.text.replaceAll('{score}', String(score));
       if (widget instanceof HTMLButtonElement) {
-        if (dispatch) widget.onclick = () => { onAction?.(component.id); dispatch(actions); };
+        if (dispatch) widget.onclick = () => { if (paused) return; onAction?.(component.id); dispatch(actions); };
         else widget.tabIndex = -1;
       }
     }
@@ -107,7 +108,9 @@ export function createGameUi(
       }
     },
     play,
-    setPaused(paused: boolean) {
+    setPaused(value: boolean) {
+      if (paused === value) return;
+      paused = value;
       for (const sound of sounds.keys()) {
         if (paused) sound.pause();
         else void sound.play().catch(() => {});

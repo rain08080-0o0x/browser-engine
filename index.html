@@ -13,6 +13,7 @@
         <button id="redo">やり直す</button>
         <button id="sample">サンプルを開く</button>
         <button id="play">再生</button>
+        <button id="console-toggle" type="button" aria-controls="diagnostics" aria-expanded="false">Console</button>
         <label id="build-target-label">出力先
           <select id="build-target" aria-label="出力先">
             <option value="windows">Windows ZIP</option>
@@ -25,6 +26,19 @@
         <label class="file">プロジェクトを読み込む<input id="open" type="file" accept=".zip,.json"></label>
       </nav>
       <p id="status" role="status"></p>
+      <div id="runtime-debug" hidden aria-label="再生デバッグ">
+        <button id="debug-pause" type="button">一時停止</button>
+        <button id="debug-step" type="button" disabled>1フレーム進む</button>
+        <span id="debug-state" role="status"></span><span id="debug-frame"></span>
+        <label>当たり判定
+          <select id="debug-colliders" aria-describedby="debug-collider-legend">
+            <option value="off">非表示</option><option value="selected">選択中のみ</option><option value="all">すべて表示</option>
+          </select>
+        </label>
+        <span id="debug-collider-legend" hidden>緑：コライダー　橙：トリガー</span>
+        <label>調査対象 <select id="debug-object"></select></label>
+        <output id="debug-transform"></output>
+      </div>
       <p id="export-status" role="status" hidden></p>
       <div id="export-progress" hidden>
         <progress aria-label="ビルドの進捗" max="100" value="0"></progress>
@@ -123,7 +137,18 @@
       <p id="save-status" role="status"></p>
     </section>
     <section id="diagnostics" aria-label="スクリプトログ" hidden>
-      <h2>スクリプトログ</h2><ol id="script-log" role="log"></ol>
+      <h2>Console</h2>
+      <div id="console-filters" hidden>
+        <label>レベル
+          <select id="console-level">
+            <option value="all">すべて</option><option value="error">エラー</option>
+            <option value="warning">警告</option><option value="log">ログ</option>
+          </select>
+        </label>
+        <label>検索 <input id="console-search" type="search"></label>
+        <button id="console-clear" type="button">クリア</button>
+      </div>
+      <ol id="script-log" role="log"></ol>
     </section>
     <script type="module" src="/src/main.ts"></script>
   </body>

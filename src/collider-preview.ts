@@ -19,6 +19,46 @@ const lines = [
 const solidColor = Color3.FromHexString('#61efa5');
 const triggerColor = Color3.FromHexString('#ffbf69');
 
+type Bounds = { id: string; node: TransformNode; mode: string; size: Vector3 };
+
+export function createRuntimeColliderPreview(scene: Scene, bounds: () => Iterable<Bounds>) {
+  const meshes = new Map<string, ReturnType<typeof CreateLineSystem>>();
+  let mode: ColliderPreviewMode = 'off';
+  let selected = '';
+  function update() {
+    if (mode === 'off' && !meshes.size) return;
+    const active = new Set<string>();
+    if (mode !== 'off') for (const bound of bounds()) {
+      if ((mode === 'selected' && bound.id !== selected) || !bound.node.isEnabled() ||
+          bound.size.x <= 0 || bound.size.y <= 0 || bound.size.z <= 0) continue;
+      active.add(bound.id);
+      let mesh = meshes.get(bound.id);
+      if (!mesh) {
+        mesh = CreateLineSystem('debug-collider-' + bound.id, { lines }, scene);
+        mesh.color = bound.mode === 'trigger' ? triggerColor : solidColor;
+        mesh.isPickable = false;
+        mesh.renderingGroupId = 1;
+        meshes.set(bound.id, mesh);
+      }
+      // Physics boxes use scene axes, regardless of the meshes’ rotation.
+      mesh.position.copyFrom(bound.node.position);
+      mesh.scaling.copyFrom(bound.size);
+    }
+    for (const [id, mesh] of meshes) if (!active.has(id)) {
+      mesh.dispose();
+      meshes.delete(id);
+    }
+  }
+  const observer = scene.onBeforeRenderObservable.add(update);
+  return {
+    set(modeValue: ColliderPreviewMode, id: string) { mode = modeValue; selected = id; },
+    dispose() {
+      scene.onBeforeRenderObservable.remove(observer);
+      for (const mesh of meshes.values()) mesh.dispose();
+    },
+  };
+}
+
 export function createColliderPreview(scene: Scene, nodes: ReadonlyMap<string, TransformNode>, sources: SceneNode[]) {
   const colliders = sources.flatMap(source => {
     const collider = source.components.find(component => component.type === 'collider');
@@ -26,61 +66,18 @@ export function createColliderPreview(scene: Scene, nodes: ReadonlyMap<string, T
     if (!collider || !node) return [];
     const size = resolveColliderSize(source, collider);
     if (!size) return [];
+    const fixedSize = Vector3.FromArray(size);
     return [{
-      id: source.id, node, collider, size: Vector3.FromArray(size),
-      mesh: undefined as ReturnType<typeof CreateLineSystem> | undefined,
+      id: source.id, node, mode: collider.mode,
+      get size() { return collider.sizeSource === 'scale' ? node.scaling : fixedSize; },
     }];
   });
+  const preview = createRuntimeColliderPreview(scene, () => colliders);
   let mode: ColliderPreviewMode = 'off';
-  let selected: string | undefined;
-  let visible: typeof colliders = [];
-
-  function update() {
-    for (const { node, collider, size, mesh } of visible) {
-      if (!mesh) continue;
-      const dimensions = collider.sizeSource === 'scale' ? node.scaling : size;
-      // The physics boxes are world-axis aligned, including while a gizmo rotates their visual model.
-      const enabled = node.isEnabled() && dimensions.x > 0 && dimensions.y > 0 && dimensions.z > 0;
-      mesh.setEnabled(enabled);
-      if (!enabled) continue;
-      mesh.position.copyFrom(node.position);
-      mesh.scaling.copyFrom(dimensions);
-    }
-  }
-
-  function refresh() {
-    visible = colliders.filter(({ id }) => mode === 'all' || (mode === 'selected' && id === selected));
-    const active = new Set(visible);
-    for (const item of colliders) {
-      if (!active.has(item)) {
-        item.mesh?.dispose();
-        item.mesh = undefined;
-      } else if (!item.mesh) {
-        const mesh = CreateLineSystem('editor-collider-' + item.id, { lines }, scene);
-        mesh.color = item.collider.mode === 'trigger' ? triggerColor : solidColor;
-        mesh.isPickable = false;
-        mesh.renderingGroupId = 1;
-        item.mesh = mesh;
-      }
-    }
-    update();
-  }
-
-  const observer = scene.onBeforeRenderObservable.add(update);
+  let selected = '';
   return {
-    select(id: string) {
-      if (selected === id) return;
-      selected = id;
-      if (mode === 'selected') refresh();
-    },
-    setMode(next: ColliderPreviewMode) {
-      if (mode === next) return;
-      mode = next;
-      refresh();
-    },
-    dispose() {
-      scene.onBeforeRenderObservable.remove(observer);
-      for (const item of visible) item.mesh?.dispose();
-    },
+    select(id: string) { selected = id; preview.set(mode, selected); },
+    setMode(value: ColliderPreviewMode) { mode = value; preview.set(mode, selected); },
+    dispose: preview.dispose,
   };
 }

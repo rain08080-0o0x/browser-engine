@@ -12,13 +12,15 @@ export function createPhysics(input: () => Vector3,
   function makeBody(source: SceneNode, node: TransformNode) {
     const collider = source.components.find(component => component.type === 'collider');
     const movement = source.components.find(component => component.type === 'keyboardMovement');
-    const size = collider && resolveColliderSize(source, collider);
+    const dimensions = collider && resolveColliderSize(source, collider);
+    const size = dimensions && Vector3.FromArray(dimensions);
     return {
       node, collider, movement, velocityY: 0, consumed: false,
-      halfSize: size ? Vector3.FromArray(size).scaleInPlace(0.5) : Vector3.Zero(),
+      size, halfSize: size ? size.scale(0.5) : Vector3.Zero(),
     };
   }
   type Body = ReturnType<typeof makeBody>;
+  const colliders = new Map<string, Body>();
   const actors = new Set<Body>();
   const dynamicBodies = new Map<string, Body>();
   const solids = new Set<Body>();
@@ -26,12 +28,14 @@ export function createPhysics(input: () => Vector3,
   let contacts = new Map<Body, Set<Body>>();
   function add(source: SceneNode, node: TransformNode) {
     const body = makeBody(source, node);
+    if (body.collider) colliders.set(source.id, body);
     if (body.collider?.mode === 'trigger') triggers.add(body);
     else if (body.collider) solids.add(body);
     if (body.collider?.mode === 'dynamic' || body.movement) actors.add(body);
     if (body.collider?.mode === 'dynamic') dynamicBodies.set(source.id, body);
     return () => {
       actors.delete(body);
+      colliders.delete(source.id);
       dynamicBodies.delete(source.id);
       solids.delete(body);
       triggers.delete(body);
@@ -115,5 +119,12 @@ export function createPhysics(input: () => Vector3,
     }
     contacts = next;
   }
-  return { add, step, grounded, jump };
+  function* bounds() {
+    for (const [id, body] of colliders) {
+      if (body.collider && body.size && !body.consumed && body.node.isEnabled()) {
+        yield { id, node: body.node, mode: body.collider.mode, size: body.size };
+      }
+    }
+  }
+  return { add, step, grounded, jump, bounds };
 }
