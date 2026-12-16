@@ -1,19 +1,24 @@
 export const touchGameplay = new URLSearchParams(location.search).get('touch') === '1' ||
   matchMedia('(pointer: coarse)').matches;
 
-export function createTouchControls(root: HTMLElement, activate: () => void) {
+export function createTouchControls(root: HTMLElement, activate: () => void, changed: () => void) {
   const controller = new AbortController();
   const { signal } = controller;
   const keys = new Set<string>();
+  const controls = new Set<string>();
+  let axis: [number, number] = [0, 0];
   const active = new Map<HTMLElement, { pointer: number; keys: string[] }>();
   const move = root.querySelector<HTMLElement>('[data-stick]')!;
   const thumb = move.firstElementChild as HTMLElement;
 
   function refresh() {
     keys.clear();
+    controls.clear();
+    for (const [control] of active) if (control.dataset.key) controls.add(control.dataset.key === 'Space' ? 'jump' : 'dash');
     for (const input of active.values()) {
       for (const key of input.keys) keys.add(key);
     }
+    changed();
   }
 
   function reset() {
@@ -23,7 +28,9 @@ export function createTouchControls(root: HTMLElement, activate: () => void) {
     }
     active.clear();
     thumb.style.transform = '';
+    axis = [0, 0];
     keys.clear();
+    controls.clear();
   }
 
   function updateStick(event: PointerEvent) {
@@ -35,6 +42,8 @@ export function createTouchControls(root: HTMLElement, activate: () => void) {
     const length = Math.hypot(x, y);
     const scale = 34 / Math.max(1, length);
     thumb.style.transform = `translate(${x * scale}px, ${y * scale}px)`;
+    const strength = Math.max(0, Math.min(1, (length - 0.18) / 0.82));
+    axis = length ? [x * strength / length, -y * strength / length] : [0, 0];
     input.keys = [];
     if (length > 0.25) {
       if (Math.abs(x) >= length * 0.4) input.keys.push(x > 0 ? 'KeyD' : 'KeyA');
@@ -59,7 +68,7 @@ export function createTouchControls(root: HTMLElement, activate: () => void) {
       if (active.get(control)?.pointer !== event.pointerId) return;
       active.delete(control);
       control.removeAttribute('data-held');
-      if (control === move) thumb.style.transform = '';
+      if (control === move) { thumb.style.transform = ''; axis = [0, 0]; }
       refresh();
     };
     control.addEventListener('pointerup', release, { signal });
@@ -69,7 +78,7 @@ export function createTouchControls(root: HTMLElement, activate: () => void) {
   move.addEventListener('pointermove', updateStick, { signal });
 
   return {
-    keys,
+    keys, controls, get axis() { return axis; },
     reset,
     show(playing: boolean) { root.hidden = !playing || !touchGameplay; },
     dispose() { reset(); root.hidden = true; controller.abort(); },

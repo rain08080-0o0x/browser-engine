@@ -28,6 +28,7 @@ export function duplicateSubtree(scene: SceneData, root: string): string {
     clone.id = ids.get(original.id)!;
     if (original.id === root) clone.name += ' のコピー';
     for (const component of clone.components) {
+      if (component.type === 'followCamera') component.targetId = ids.get(component.targetId) ?? component.targetId;
       if (component.type !== 'script') continue;
       for (const value of Object.values(component.properties)) {
         if (typeof value === 'object' && !Array.isArray(value)) value.nodeId = ids.get(value.nodeId) ?? value.nodeId;
@@ -68,7 +69,7 @@ function hierarchyDestination(scene: SceneData, id: string, drop: HierarchyDrop)
   if (!node || (drop.kind !== 'root' && !target)) return;
   const parentId = drop.kind === 'inside' ? target!.id : target?.parentId ?? null;
   if (target && subtree(scene, id).some(item => item.id === target.id)) return;
-  if (parentId !== null && node.components.some(component => component.type === 'collider')) return;
+  if (parentId !== null && node.components.some(component => component.type === 'collider' || component.type === 'characterController')) return;
   return { node, target, parentId };
 }
 

@@ -30,7 +30,7 @@ export function createPhysics(input: () => Vector3,
     const body = makeBody(source, node);
     if (body.collider) colliders.set(source.id, body);
     if (body.collider?.mode === 'trigger') triggers.add(body);
-    else if (body.collider) solids.add(body);
+    else if (body.collider && !body.collider.rotated) solids.add(body);
     if (body.collider?.mode === 'dynamic' || body.movement) actors.add(body);
     if (body.collider?.mode === 'dynamic') dynamicBodies.set(source.id, body);
     return () => {
@@ -122,7 +122,7 @@ export function createPhysics(input: () => Vector3,
   function* bounds() {
     for (const [id, body] of colliders) {
       if (body.collider && body.size && !body.consumed && body.node.isEnabled()) {
-        yield { id, node: body.node, mode: body.collider.mode, size: body.size };
+        yield { id, node: body.node, mode: body.collider.mode, size: body.size, rotated: body.collider.rotated };
       }
     }
   }

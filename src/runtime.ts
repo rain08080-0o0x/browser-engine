@@ -1,3 +1,5 @@
+import { createGameInput, mergeInput } from './game-input';
+import type { InputSnapshot } from './input-config';
 import { subtree } from './scene-edit';
 import type { SceneData, SceneNode } from './project';
 import { createScriptHost, type ScriptCommand, type ScriptPayload } from './script-host';
@@ -33,6 +35,9 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   let preview: ReturnType<typeof createRuntimeColliderPreview> | undefined;
   let stepKeys: string[] | undefined;
   let stagedKeys: string[] = [];
+  let stagedInput: InputSnapshot = {};
+  let inputFrame: InputSnapshot = {};
+  const pendingInput = new Map<string, InputSnapshot>();
   const nodeNames = new Map<string, string>();
   const pendingAssets = new Set<Promise<unknown>>();
   const player = new URLSearchParams(location.search).get('mode') === 'player';
@@ -74,7 +79,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   const touch = createTouchControls(document.getElementById('touch-controls')!, () => {
     canvas.focus({ preventScroll: true });
     startAudio();
-  });
+  }, () => input.syncButtons());
+  const input = createGameInput(canvas, keys, () => touch);
   const velocities = new Map<string, Vector3>();
   const movementKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
   const liveKeys = () => Array.from(new Set([...keys, ...touch.keys]));
@@ -90,12 +96,13 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     if (debugState === 'running') startAudio();
     if (movementKeys.has(event.code) || event.code === 'Space') event.preventDefault();
     keys.add(event.code);
+    input.syncButtons();
   }
-  const onKeyUp = (event: KeyboardEvent) => { keys.delete(event.code); };
-  const clearKeys = () => { keys.clear(); touch.reset(); };
+  const onKeyUp = (event: KeyboardEvent) => { if (keys.delete(event.code)) input.syncButtons(); };
+  const clearKeys = () => { keys.clear(); touch.reset(); input.reset(); };
   canvas.addEventListener('keydown', onKeyDown);
   function onCanvasBlur() {
-    if (debugState === 'paused') stagedKeys = liveKeys();
+    if (debugState === 'paused') { stagedKeys = liveKeys(); stagedInput = input.take(fixedSeconds); }
     clearKeys();
   }
   canvas.addEventListener('blur', onCanvasBlur);
@@ -104,9 +111,12 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     clearKeys();
     accumulator = 0;
     stagedKeys = [];
+    stagedInput = {};
+    pendingInput.clear();
     syncPause();
   }
   document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('blur', onVisibilityChange);
   const observer = new ResizeObserver(() => engine.resize());
   observer.observe(canvas);
 
@@ -140,7 +150,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     }
   }
 
-  function payload(id: string, argument?: string | number): ScriptPayload {
+  function payload(id: string, argument?: string | number, actions = inputFrame): ScriptPayload {
     const nodes = current?.nodes;
     return {
       objectId: id,
@@ -148,6 +158,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       position: nodes?.get(id)?.position.asArray() ?? [0, 0, 0],
       positions: nodes ? Array.from(nodes, ([nodeId, node]) => [nodeId, node.position.asArray()]) : [],
       keys: stepKeys ?? liveKeys(),
+      actions,
       argument,
     };
   }
@@ -188,7 +199,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     if (!current) return;
     const target = current.nodes.get(id);
     if (!target) return;
-    if (current.scene.activeCamera?.isDescendantOf(target)) {
+    const cameraOwner = current.nodes.get(current.scene.activeCamera?.id ?? '');
+    if (cameraOwner && (cameraOwner === target || cameraOwner.isDescendantOf(target))) {
       report('使用中のカメラを含むオブジェクトは削除できません。', 'warning', id);
       return;
     }
@@ -200,6 +212,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
         retiringScripts.add(script);
       }
       scripts.delete(nodeId);
+      pendingInput.delete(nodeId);
       nodeNames.delete(nodeId);
       velocities.delete(nodeId);
       ui?.removeNode(nodeId);
@@ -290,8 +303,12 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     const next = createScene(engine, source, movement, !playing, project.assets, files, dispatch, (trigger, actor) => {
       scripts.get(trigger)?.event('onTriggerEnter', () => payload(trigger, actor));
       scripts.get(actor)?.event('onTriggerEnter', () => payload(actor, trigger));
-    }, id => velocities.get(id));
+    }, id => velocities.get(id), (message, id) => report(message, 'warning', id));
     clearKeys();
+    input.configure(project.input, playing);
+    inputFrame = {};
+    pendingInput.clear();
+    stagedInput = {};
     velocities.clear();
     accumulator = 0;
     nextSceneId = undefined;
@@ -320,11 +337,12 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     score = 0;
     audioStarted = false;
     running = playing;
-    touch.show(playing && source.nodes.some(node => node.components.some(component => component.type === 'keyboardMovement') ||
+    touch.show(playing && source.nodes.some(node => node.components.some(component =>
+      component.type === 'keyboardMovement' || component.type === 'characterController' || component.type === 'followCamera') ||
       (node.components.some(component => component.type === 'script') && node.components.some(component =>
         component.type === 'mesh' || (component.type === 'collider' && component.mode === 'dynamic')))));
     controlledNodeId = playing ? source.nodes.find(node =>
-      node.components.some(component => component.type === 'keyboardMovement'))?.id ??
+      node.components.some(component => component.type === 'keyboardMovement' || component.type === 'characterController'))?.id ??
       source.nodes.find(node => node.components.some(component => component.type === 'script') &&
         node.components.some(component => component.type === 'collider' && component.mode === 'dynamic'))?.id : undefined;
     current = next;
@@ -345,10 +363,18 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   }
 
   function tick(step: boolean) {
-    if (!current) return;
-    current.update(fixedSeconds);
+    if (!current?.simulationReady) return;
+    inputFrame = step && document.activeElement !== canvas ? stagedInput : input.take(fixedSeconds);
+    current.update(fixedSeconds, inputFrame);
     if (step) current.stepAnimations(fixedSeconds);
-    for (const [id, script] of scripts) script.event('onUpdate', () => payload(id, fixedSeconds), step);
+    for (const [id, script] of scripts) {
+      pendingInput.set(id, mergeInput(pendingInput.get(id), inputFrame));
+      script.event('onUpdate', () => {
+        const actions = pendingInput.get(id) ?? inputFrame;
+        pendingInput.delete(id);
+        return payload(id, fixedSeconds, actions);
+      }, step);
+    }
     debugFrame++;
   }
 
@@ -382,6 +408,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     nextSceneId = undefined;
     stepKeys = undefined;
     stagedKeys = [];
+    stagedInput = {};
     clearKeys();
     debugState = 'paused';
   }
@@ -394,6 +421,8 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     debugBudget = 256;
     clearKeys();
     stagedKeys = [];
+    stagedInput = {};
+    pendingInput.clear();
     accumulator = 0;
     syncPause();
     if (wasPaused) { canvas.focus({ preventScroll: true }); startAudio(); }
@@ -401,7 +430,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   }
 
   function stepFrame() {
-    if (!running || debugState !== 'paused' || document.hidden) return;
+    if (!running || debugState !== 'paused' || document.hidden || !current?.simulationReady) return;
     stepKeys = document.activeElement === canvas ? liveKeys() : stagedKeys;
     debugState = 'stepping';
     debugDeadline = performance.now() + 2000;
@@ -446,11 +475,13 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     },
     dispose() {
       observer.disconnect();
+      input.dispose();
       touch.dispose();
       canvas.removeEventListener('pointerdown', startAudio);
       canvas.removeEventListener('keydown', onKeyDown);
       canvas.removeEventListener('blur', onCanvasBlur);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onVisibilityChange);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       closeScripts();
       preview?.dispose();

@@ -37,6 +37,10 @@ function push(command: ScriptCommand) {
 }
 
 const engine = {
+  input_pressed: (pointer: number, length: number) => Number(payload?.actions?.[read(pointer, length, 128)]?.pressed ?? false),
+  input_just_pressed: (pointer: number, length: number) => Number(payload?.actions?.[read(pointer, length, 128)]?.justPressed ?? false),
+  input_just_released: (pointer: number, length: number) => Number(payload?.actions?.[read(pointer, length, 128)]?.justReleased ?? false),
+  input_axis: (pointer: number, length: number, axis: number) => payload?.actions?.[read(pointer, length, 128)]?.axis[axis] ?? 0,
   jump: (height: number) => push({ type: 'jump', height }),
   is_grounded: () => Number(payload?.grounded ?? false),
   set_move_velocity: (x: number, z: number) => push({ type: 'velocity', x, z }),

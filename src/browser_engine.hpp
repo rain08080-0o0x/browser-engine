@@ -6,6 +6,10 @@ namespace engine {
 namespace abi {
 BROWSER_ENGINE_IMPORT(log) void log(const char*, int);
 BROWSER_ENGINE_IMPORT(is_pressed) int is_pressed(const char*, int);
+BROWSER_ENGINE_IMPORT(input_pressed) int input_pressed(const char*, int);
+BROWSER_ENGINE_IMPORT(input_just_pressed) int input_just_pressed(const char*, int);
+BROWSER_ENGINE_IMPORT(input_just_released) int input_just_released(const char*, int);
+BROWSER_ENGINE_IMPORT(input_axis) double input_axis(const char*, int, int);
 BROWSER_ENGINE_IMPORT(property_number) double property_number(const char*, int, double);
 BROWSER_ENGINE_IMPORT(property_bool) int property_bool(const char*, int, int);
 BROWSER_ENGINE_IMPORT(property_vector) double property_vector(const char*, int, int, double);
@@ -35,6 +39,13 @@ constexpr int length(const char* text) {
 }
 inline void log(const char* text) { abi::log(text, length(text)); }
 inline bool isPressed(const char* key) { return abi::is_pressed(key, length(key)) != 0; }
+namespace input {
+inline bool pressed(const char* name) { return abi::input_pressed(name, length(name)) != 0; }
+inline bool justPressed(const char* name) { return abi::input_just_pressed(name, length(name)) != 0; }
+inline bool justReleased(const char* name) { return abi::input_just_released(name, length(name)) != 0; }
+inline double axis(const char* name, int index) { return abi::input_axis(name, length(name), index); }
+}
+
 inline double number(const char* name, double fallback = 0) {
   return abi::property_number(name, length(name), fallback);
 }

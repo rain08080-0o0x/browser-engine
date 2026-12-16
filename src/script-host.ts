@@ -1,3 +1,4 @@
+import type { InputSnapshot } from './input-config';
 import type { ScriptProperties } from './project';
 import JavaScriptWorker from './script-worker.ts?worker&inline';
 import WasmWorker from './wasm-script-worker.ts?worker&inline';
@@ -36,6 +37,7 @@ export type ScriptPayload = {
   position: number[];
   positions: Array<[string, number[]]>;
   keys: string[];
+  actions?: InputSnapshot;
   argument?: string | number;
 };
 

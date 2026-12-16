@@ -1,3 +1,4 @@
+import { inputActions } from './input-config.ts';
 import { capturePrefabEdits, materializePrefabs, validateDefinitions } from './prefab.ts';
 import { z } from 'zod';
 
@@ -35,6 +36,7 @@ const component = z.discriminatedUnion('type', [
   z.object({ type: z.literal('collider'), mode: z.enum(['static', 'dynamic', 'trigger']),
     size: vec3.refine(values => values.every(value => value > 0)),
     sizeSource: z.enum(['fixed', 'scale', 'property']).optional(),
+    rotated: z.boolean().optional(),
     sizeProperty: z.string().min(1).max(64).optional(),
     once: z.boolean().optional(), actions: actions.optional() }).strict(),
   z.object({ type: z.literal('audio'), assetId: id, loop: z.boolean(), volume: unit }).strict(),
@@ -45,6 +47,19 @@ const component = z.discriminatedUnion('type', [
     language: z.enum(['javascript', 'cpp', 'csharp']).optional(), assetId: id.optional(),
     properties: z.record(z.string().max(64), z.union([z.string().max(1024), z.number().finite(), z.boolean(), vec3, nodeReference]))
       .refine(value => Object.keys(value).length <= 32),
+  }).strict(),
+  z.object({
+    type: z.literal('characterController'), mode: z.enum(['input', 'script']),
+    height: z.number().min(0.1).max(20), radius: z.number().min(0.05).max(10),
+    speed: z.number().min(0).max(20), acceleration: z.number().positive().max(200),
+    airControl: unit, jumpHeight: z.number().positive().max(100),
+    stepHeight: z.number().min(0).max(2), slope: z.number().min(1).max(89),
+  }).strict(),
+  z.object({
+    type: z.literal('followCamera'), targetId: id, distance: z.number().min(0.2).max(100),
+    height: z.number().min(-10).max(20), sensitivity: z.number().positive().max(10),
+    smoothing: z.number().min(0).max(5), minPitch: z.number().min(-89).max(89),
+    maxPitch: z.number().min(-89).max(89),
   }).strict(),
   z.object({ type: z.literal('keyboardMovement'), speed: z.number().positive().max(20) }).strict(),
 ]);
@@ -65,7 +80,7 @@ const sceneSchema = z.object({
   id, name: z.string().min(1), activeCameraId: id, nodes: z.array(node).max(500),
 }).strict();
 const flatShape = {
-  id, name: z.string().min(1), startSceneId: id, assets: z.array(asset).max(1999),
+  id, name: z.string().min(1), startSceneId: id, input: inputActions.optional(), assets: z.array(asset).max(1999),
 };
 const prefabDefinition = z.object({
   id, name: z.string().min(1), rootId: id, nodes: z.array(node).min(1).max(500),
@@ -121,6 +136,18 @@ function validateProject(project: FlatProject, context: z.RefinementCtx,
       for (const component of node.components) {
         if (component.type === 'collider' && node.parentId !== null) {
           invalid('当たり判定のあるオブジェクトはルートに配置してください。', [...path, nodeIndex, 'parentId']);
+        }
+        if (component.type === 'characterController' &&
+            (node.parentId !== null || component.height < component.radius * 2 ||
+            node.components.some(c => c.type === 'keyboardMovement' || c.type === 'collider'))) {
+          invalid('キャラクターはルートに置き、高さを直径以上にしてください。既存の移動・コライダーとは併用できません。', [...path, nodeIndex, 'components']);
+        }
+        if (component.type === 'followCamera' && (component.targetId === node.id || !nodes.has(component.targetId) ||
+            component.minPitch >= component.maxPitch || !node.components.some(c => c.type === 'camera'))) {
+          invalid('追従カメラにはカメラ、シーン内の追従対象、有効な上下角が必要です。', [...path, nodeIndex, 'components']);
+        }
+        if (component.type === 'collider' && component.rotated && component.mode !== 'static') {
+          invalid('回転する箱は静的コライダーに指定してください。', [...path, nodeIndex, 'components']);
         }
         if (component.type === 'collider' && !resolveColliderSize(node, component)) {
           invalid('コライダーのサイズには、各軸が正のVector3公開変数を指定してください。', [...path, nodeIndex, 'components']);
@@ -215,7 +242,7 @@ export function validateEditorProject(project: Project): Project {
 }
 
 export function serializeProject({ prefabs, ...project }: Project) {
-  if (!prefabs && !project.scenes.some(scene => scene.nodes.some(node => node.components.some(component =>
+  if (!prefabs && !project.input && !project.scenes.some(scene => scene.nodes.some(node => node.components.some(component =>
     component.type === 'script' && Object.values(component.properties).some(value =>
       typeof value === 'object' && !Array.isArray(value)))))) return project;
   const book = prefabs ?? { definitions: [], instances: [] };

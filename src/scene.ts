@@ -1,3 +1,6 @@
+import { createCharacterPhysics, loadCharacterPhysics } from './character-physics';
+import { createFollowCamera } from './follow-camera';
+import type { InputSnapshot } from './input-config';
 import { createPhysics } from './physics';
 import type { GameAction } from './project';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
@@ -32,6 +35,7 @@ export function createScene(
   engine: Engine, data: SceneData, movement: () => Vector3, editing: boolean, assets: Asset[], files: AssetFiles, dispatch: (actions: readonly GameAction[]) => void,
   onTrigger: (trigger: string, actor: string) => void,
   scriptedVelocity: (id: string) => Vector3 | undefined,
+  report: (message: string, id: string) => void,
 ) {
   const scene = new Scene(engine);
   scene.clearColor = new Color4(0.09, 0.13, 0.20, 1);
@@ -39,6 +43,11 @@ export function createScene(
   const cameras = new Map<string, FreeCamera>();
   let shadow: ShadowGenerator | undefined;
   const shadowCasters = new Set<AbstractMesh>();
+  const sources = new Map<string, SceneNode>();
+  const advancedRemovals = new Map<string, () => void>();
+  const followers = new Map<string, ReturnType<typeof createFollowCamera>>();
+  let advanced: ReturnType<typeof createCharacterPhysics> | undefined;
+  let disposed = false;
   const cleanup = new Map<string, () => void>();
   let animationsPaused = false;
   const physics = editing ? undefined : createPhysics(movement, scriptedVelocity, dispatch, onTrigger);
@@ -53,16 +62,22 @@ export function createScene(
       removed = true;
       cleanup.delete(source.id);
       nodes.delete(source.id);
+      sources.delete(source.id);
+      advancedRemovals.get(source.id)?.();
+      advancedRemovals.delete(source.id);
+      followers.delete(source.id);
       cameras.delete(source.id);
       // Release components before the transform so shared resources are not disposed recursively.
       for (const action of release.reverse()) action();
       node.dispose(true);
     };
     nodes.set(source.id, node);
+    sources.set(source.id, source);
     cleanup.set(source.id, remove);
     try {
       applyTransform(node, source.transform);
       if (physics) release.push(physics.add(source, node));
+      if (advanced) advancedRemovals.set(source.id, advanced.add(source, node));
       for (const component of source.components) {
         switch (component.type) {
           case 'camera': {
@@ -148,6 +163,8 @@ export function createScene(
           }
           case 'material':
           case 'keyboardMovement':
+          case 'characterController':
+          case 'followCamera':
           case 'collider':
           case 'script':
           case 'audio':
@@ -164,7 +181,9 @@ export function createScene(
   }
   const pending: Promise<unknown>[] = [];
   function dispose() {
+    disposed = true;
     for (const remove of cleanup.values()) remove();
+    advanced?.dispose();
     scene.dispose();
   }
   try {
@@ -173,8 +192,24 @@ export function createScene(
       if (source.parentId !== null) nodes.get(source.id)!.parent = nodes.get(source.parentId)!;
     }
     scene.activeCamera = cameras.get(data.activeCameraId)!;
+    const needsAdvanced = !editing && data.nodes.some(node => node.components.some(component =>
+      component.type === 'characterController' || component.type === 'followCamera'));
+    if (needsAdvanced) pending.push(loadCharacterPhysics().then(rapier => {
+      if (disposed) return;
+      advanced = createCharacterPhysics(rapier, scriptedVelocity, onTrigger, dispatch);
+      for (const source of sources.values()) {
+        const node = nodes.get(source.id)!;
+        advancedRemovals.set(source.id, advanced.add(source, node));
+        const follow = source.components.find(component => component.type === 'followCamera');
+        const camera = cameras.get(source.id);
+        if (follow && camera) followers.set(source.id, createFollowCamera(camera, node, follow,
+          () => nodes.get(follow.targetId), () => report('追従対象が見つかりません。', source.id)));
+      }
+    }));
     return {
-      scene, nodes, cameras, colliderBounds: () => physics?.bounds() ?? [],
+      scene, nodes, cameras,
+      get simulationReady() { return !needsAdvanced || advanced !== undefined; },
+      *colliderBounds() { yield* physics?.bounds() ?? []; yield* advanced?.bounds() ?? []; },
       setPaused(paused: boolean) {
         if (animationsPaused === paused) return;
         animationsPaused = paused;
@@ -197,9 +232,18 @@ export function createScene(
       ready: Promise.all(pending),
       add,
       remove(id: string) { cleanup.get(id)?.(); },
-      grounded: (id: string) => physics?.grounded(id) ?? false,
-      jump: (id: string, height: number) => physics?.jump(id, height),
-      update: physics?.step ?? (() => {}),
+      grounded: (id: string) => advanced?.has(id) ? advanced.grounded(id) : physics?.grounded(id) ?? false,
+      jump(id: string, height: number) {
+        if (advanced?.has(id)) advanced.jump(id, height);
+        else physics?.jump(id, height);
+      },
+      update(seconds: number, input: InputSnapshot) {
+        const follow = followers.get(data.activeCameraId);
+        follow?.look(input.Look?.axis ?? [0, 0]);
+        physics?.step(seconds);
+        advanced?.step(seconds, input, follow?.yaw ?? 0);
+        if (advanced && follow) follow.update(seconds, advanced.cameraDistance);
+      },
       dispose,
     };
   } catch (error) {

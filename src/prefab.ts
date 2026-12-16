@@ -8,11 +8,13 @@ const fieldsByType: Record<Component['type'], readonly string[]> = {
   camera: ['fov', 'near', 'far'],
   light: ['kind', 'color', 'intensity', 'shadows'],
   material: ['color', 'textureId', 'roughness', 'metallic', 'castShadows', 'receiveShadows'],
-  collider: ['mode', 'size', 'sizeSource', 'sizeProperty', 'once'],
+  collider: ['mode', 'size', 'sizeSource', 'sizeProperty', 'once', 'rotated'],
   audio: ['assetId', 'loop', 'volume'],
   ui: ['kind', 'text', 'assetId', 'left', 'top'],
   script: ['source', 'language', 'assetId'],
   keyboardMovement: ['speed'],
+  characterController: ['mode', 'height', 'radius', 'speed', 'acceleration', 'airControl', 'jumpHeight', 'stepHeight', 'slope'],
+  followCamera: ['targetId', 'distance', 'height', 'sensitivity', 'smoothing', 'minPitch', 'maxPitch'],
 };
 const transformFields = ['position', 'rotation', 'scale'] as const;
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
@@ -20,6 +22,11 @@ const keyOf = (change: PrefabOverride) => JSON.stringify([change.templateId, cha
 
 function remapReferences(node: SceneNode, ids: Map<string, string>, requireLocal = false) {
   for (const component of node.components) {
+    if (component.type === 'followCamera') {
+      const id = ids.get(component.targetId);
+      if (!id && requireLocal) throw new Error('Prefabの追従対象はPrefab内から選択してください。');
+      if (id) component.targetId = id;
+    }
     if (component.type !== 'script') continue;
     for (const value of Object.values(component.properties)) {
       if (typeof value !== 'object' || Array.isArray(value)) continue;
@@ -151,6 +158,9 @@ export function placePrefab(project: Project, scene: SceneData, definitionId: st
   if (original) {
     const ids = new Map(original.nodes.map(entry => [entry.nodeId, nodes.find(node => node.templateId === entry.templateId)!.nodeId]));
     for (const change of instance.overrides) {
+      if (change.componentType === 'followCamera' && change.field === 'targetId' && typeof change.value === 'string') {
+        change.value = ids.get(change.value) ?? change.value;
+      }
       if (change.group === 'property' && typeof change.value === 'object' && change.value !== null && 'nodeId' in change.value) {
         change.value.nodeId = ids.get(String(change.value.nodeId)) ?? change.value.nodeId;
       }

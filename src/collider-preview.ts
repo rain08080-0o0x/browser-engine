@@ -1,5 +1,5 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateLineSystem } from '@babylonjs/core/Meshes/Builders/linesBuilder';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -19,7 +19,34 @@ const lines = [
 const solidColor = Color3.FromHexString('#61efa5');
 const triggerColor = Color3.FromHexString('#ffbf69');
 
-type Bounds = { id: string; node: TransformNode; mode: string; size: Vector3 };
+type Bounds = {
+  id: string; node: TransformNode; mode: string; size: Vector3;
+  rotated?: boolean; capsule?: { height: number; radius: number };
+};
+
+function capsuleLines(height: number, radius: number) {
+  const result: Vector3[][] = [];
+  const half = height / 2 - radius;
+  for (const y of [-half, half]) {
+    result.push(Array.from({ length: 25 }, (_, i) => {
+      const angle = i * 2 * Math.PI / 24;
+      return new Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    }));
+  }
+  for (let i = 0; i < 8; i++) {
+    const heading = i * 2 * Math.PI / 8;
+    const radial = new Vector3(Math.cos(heading) * radius, 0, Math.sin(heading) * radius);
+    const profile: Vector3[] = [];
+    for (const sign of [-1, 1]) {
+      for (let ring = 0; ring <= 6; ring++) {
+        const angle = (sign < 0 ? 6 - ring : ring) * Math.PI / 12;
+        profile.push(radial.scale(Math.cos(angle)).addInPlaceFromFloats(0, sign * (half + Math.sin(angle) * radius), 0));
+      }
+    }
+    result.push(profile);
+  }
+  return result;
+}
 
 export function createRuntimeColliderPreview(scene: Scene, bounds: () => Iterable<Bounds>) {
   const meshes = new Map<string, ReturnType<typeof CreateLineSystem>>();
@@ -34,14 +61,19 @@ export function createRuntimeColliderPreview(scene: Scene, bounds: () => Iterabl
       active.add(bound.id);
       let mesh = meshes.get(bound.id);
       if (!mesh) {
-        mesh = CreateLineSystem('debug-collider-' + bound.id, { lines }, scene);
+        const shape = bound.capsule ? capsuleLines(bound.capsule.height, bound.capsule.radius) : lines;
+        mesh = CreateLineSystem('debug-collider-' + bound.id, { lines: shape }, scene);
         mesh.color = bound.mode === 'trigger' ? triggerColor : solidColor;
         mesh.isPickable = false;
         mesh.renderingGroupId = 1;
         meshes.set(bound.id, mesh);
       }
-      // Physics boxes use scene axes, regardless of the meshes’ rotation.
       mesh.position.copyFrom(bound.node.position);
+      if (bound.rotated) {
+        mesh.rotationQuaternion ??= Quaternion.Identity();
+        if (bound.node.rotationQuaternion) mesh.rotationQuaternion.copyFrom(bound.node.rotationQuaternion);
+        else Quaternion.FromEulerVectorToRef(bound.node.rotation, mesh.rotationQuaternion);
+      }
       mesh.scaling.copyFrom(bound.size);
     }
     for (const [id, mesh] of meshes) if (!active.has(id)) {
@@ -60,15 +92,19 @@ export function createRuntimeColliderPreview(scene: Scene, bounds: () => Iterabl
 }
 
 export function createColliderPreview(scene: Scene, nodes: ReadonlyMap<string, TransformNode>, sources: SceneNode[]) {
-  const colliders = sources.flatMap(source => {
+  const colliders = sources.flatMap<Bounds>(source => {
     const collider = source.components.find(component => component.type === 'collider');
     const node = nodes.get(source.id);
-    if (!collider || !node) return [];
+    if (!node) return [];
+    const character = source.components.find(component => component.type === 'characterController');
+    if (character) return [{ id: source.id, node, mode: 'character', size: Vector3.One(),
+      capsule: { radius: character.radius, height: character.height } }];
+    if (!collider) return [];
     const size = resolveColliderSize(source, collider);
     if (!size) return [];
     const fixedSize = Vector3.FromArray(size);
     return [{
-      id: source.id, node, mode: collider.mode,
+      id: source.id, node, mode: collider.mode, rotated: collider.rotated,
       get size() { return collider.sizeSource === 'scale' ? node.scaling : fixedSize; },
     }];
   });

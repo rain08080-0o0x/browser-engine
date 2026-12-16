@@ -266,3 +266,8 @@ select { font: inherit; background: #253950; color: inherit; border: 1px solid #
 #script-log > li[data-level="error"] > small { color: #ff9d9d; }
 #script-log > li[data-level="warning"] > small { color: #ffbf69; }
 #script-log > li button { display: inline-block; margin: 0 0 0 .4rem; }
+
+.input-dialog { width: min(52rem, calc(100% - 1.5rem)); max-height: 88dvh; overflow: auto; }
+.binding-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; padding-block: .25rem; }
+.binding-row input { width: min(5.5rem, 20vw); }
+.binding-row :is(label, button) { margin: 0; }

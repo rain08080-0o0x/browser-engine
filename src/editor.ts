@@ -1,3 +1,4 @@
+import { openInputEditor } from './input-editor';
 import { createDebugPanel } from './debug-panel';
 import { detachPrefab, discardedOverrides, findPrefab, placePrefab, registerPrefab, resetPrefabOverrides, updatePrefab } from './prefab';
 import { openPrefabEditor } from './prefab-editor';
@@ -409,6 +410,8 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     element('inspector').hidden = playing;
     element('assets-panel').hidden = playing;
     element<HTMLButtonElement>('sample').disabled = playing;
+    element<HTMLButtonElement>('character-course').disabled = playing;
+    element<HTMLButtonElement>('input-settings').disabled = playing;
     status.textContent = playing ? (touchGameplay ? '画面のスティックで移動' : 'WASD または矢印キーで移動') : project.name;
     renderEditorUi();
     debuggerPanel.refresh();
@@ -883,6 +886,33 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       cancelExport.hidden = true;
     }
   };
+  element('input-settings').onclick = () => {
+    if (busy || playing || view.dragging) return;
+    openInputEditor(project.input, input => edit(next => { next.input = input; return selected; }, false));
+  };
+
+  element('character-course').onclick = async () => {
+    if (busy || playing || view.dragging) return;
+    busy = true;
+    const previous = snapshot();
+    try {
+      const { createCharacterCourse } = await import('./character-course');
+      const course = createCharacterCourse();
+      componentDrafts.clear();
+      editingSceneId = course.startSceneId;
+      selected = 'actor';
+      load(course, false);
+      history.record(previous);
+      refreshHistory();
+      scheduleSave();
+    } catch (error) {
+      editingSceneId = previous.sceneId;
+      selected = previous.selected;
+      load(previous.project, false);
+      status.textContent = errorMessage(error);
+    } finally { busy = false; }
+  };
+
   element('sample').onclick = async () => {
     if (busy || playing || view.dragging) return;
     busy = true;

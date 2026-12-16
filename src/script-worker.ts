@@ -18,6 +18,12 @@ const __run = (() => {
   let serial = 0;
   const push = command => { if (commands && commands.length < 32) commands.push(command); };
   const api = Object.freeze({
+    input: Object.freeze({
+      pressed: name => state?.actions?.[name]?.pressed ?? false,
+      justPressed: name => state?.actions?.[name]?.justPressed ?? false,
+      justReleased: name => state?.actions?.[name]?.justReleased ?? false,
+      axis: name => [...(state?.actions?.[name]?.axis ?? [0, 0])],
+    }),
     jump: height => push({ type: 'jump', height }),
     isGrounded: () => state?.grounded ?? false,
     setMoveVelocity: (x, z) => push({ type: 'velocity', x, z }),

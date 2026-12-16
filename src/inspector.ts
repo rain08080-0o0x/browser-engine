@@ -17,6 +17,10 @@ export function componentTemplate(kind: Component['type']): Component {
     case 'audio': return { type: kind, assetId: '', loop: false, volume: 0.8 };
     case 'ui': return { type: kind, kind: 'text', text: 'Score: {score}', left: 3, top: 3 };
     case 'script': return { type: kind, source: 'function onStart() { api.log("開始"); }', properties: {} };
+    case 'characterController': return { type: kind, mode: 'input', height: 1.8, radius: 0.35, speed: 4,
+      acceleration: 28, airControl: 0.35, jumpHeight: 0.8, stepHeight: 0.3, slope: 40 };
+    case 'followCamera': return { type: kind, targetId: '', distance: 5, height: 0.6, sensitivity: 1,
+      smoothing: 0.12, minPitch: -25, maxPitch: 75 };
     case 'keyboardMovement': return { type: kind, speed: 4 };
   }
 }
@@ -42,7 +46,7 @@ export function renderComponents(
   let initialComponents = input.value;
   form.onsubmit = event => { event.preventDefault(); apply('components'); };
   input.oninput = () => input.setCustomValidity('');
-  const typed = createComponentFields(node.components, assets, Boolean(options.locked), componentTemplate, options.scenes ?? []);
+  const typed = createComponentFields(node.components, assets, Boolean(options.locked), componentTemplate, options.scenes ?? [], options.nodes ?? []);
   form.append(typed.element);
   const json = document.createElement('div');
   json.hidden = Boolean(options.locked);
@@ -61,7 +65,7 @@ export function renderComponents(
   form.append(legacyToggle, legacy, save);
   const select = document.createElement('select');
   select.setAttribute('aria-label', '追加するコンポーネント');
-  for (const kind of ['mesh', 'camera', 'light', 'material', 'keyboardMovement', 'collider', 'audio', 'ui'] as const) {
+  for (const kind of ['mesh', 'camera', 'light', 'material', 'keyboardMovement', 'collider', 'audio', 'ui', 'characterController', 'followCamera'] as const) {
     if (!node.components.some(c => c.type === kind)) select.add(new Option(kind, kind));
   }
   const add = document.createElement('button');
@@ -167,6 +171,7 @@ export function renderComponents(
   return {
     show(currentAssets: Asset[], currentNodes = options.nodes ?? []) {
       typed.updateAssets(currentAssets);
+      typed.updateNodes(currentNodes);
       fields.updateChoices(currentNodes);
       const chosenAsset = assetPick.value;
       assetPick.length = 1;
