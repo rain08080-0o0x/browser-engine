@@ -1,4 +1,5 @@
 import type { ScriptCommand, ScriptPayload } from './script-host';
+import { createScriptWasi, scriptWasiModule } from './script-wasi.ts';
 
 import type { ScriptProperties } from './project';
 const eventNames = new Set(['onSpawn', 'onStart', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy']);
@@ -11,6 +12,10 @@ let payload: ScriptPayload | undefined;
 let commands: ScriptCommand[] = [];
 let spawnPrefix = "";
 let serial = 0;
+
+const wasi = createScriptWasi(memory, text => {
+  if (commands.length < 32) commands.push({ type: 'log', text });
+});
 
 function range(pointer: number, length: number, limit: number) {
   if (pointer < 0 || length < 0 || length > limit || pointer + length > memory.buffer.byteLength) {
@@ -127,15 +132,18 @@ self.onmessage = async ({ data }) => {
       for (const item of WebAssembly.Module.imports(module)) {
         if (item.module === 'env' && item.name === 'memory' && item.kind === 'memory') continue;
         if (item.module === 'engine' && item.kind === 'function' && Object.hasOwn(engine, item.name)) continue;
+        if (item.module === scriptWasiModule && item.kind === 'function' && Object.hasOwn(wasi, item.name)) continue;
         throw new Error(`未対応のWasmインポート: ${item.module}.${item.name}`);
       }
       spawnPrefix = data.spawnPrefix;
       properties = Object.assign(Object.create(null), data.properties);
-      instance = await WebAssembly.instantiate(module, { env: { memory }, engine });
+      instance = await WebAssembly.instantiate(module, { env: { memory }, engine, [scriptWasiModule]: wasi });
       if (!WebAssembly.Module.exports(module).some(entry => entry.kind === 'function' && eventNames.has(entry.name))) {
         throw new Error('onStart などのエンジン用関数をエクスポートしてください。');
       }
-      self.postMessage({ commands: [] });
+      const initialize = instance.exports.__wasm_call_ctors;
+      if (typeof initialize === 'function') initialize();
+      self.postMessage({ commands });
     } else {
       commands = [];
       payload = data.payload;

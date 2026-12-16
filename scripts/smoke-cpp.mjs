@@ -27,3 +27,50 @@ const { instance } = await WebAssembly.instantiate(prepared.files[asset.sha256],
 instance.exports.onStart();
 assert.equal(message, 'C++ OK');
 console.log('C++ diagnostics, compiled asset and engine ABI verified.');
+
+// Portable includes from the Naraku prototype and the shared first-party DX22 code.
+const headers = [
+  'algorithm', 'assert.h', 'cctype', 'cfloat', 'cmath', 'cstdarg', 'cstddef', 'cstdint', 'cstdio',
+  'cstdlib', 'cstring', 'ctime', 'fstream', 'functional', 'map', 'math.h', 'memory', 'queue',
+  'set', 'sstream', 'stdarg.h', 'stdio.h', 'string', 'unordered_map', 'unordered_set', 'vector',
+];
+const source = headers.map(header => `#include <${header}>`).join('\n') + `
+std::map<std::string, int> counts{{"crystals", 2}};
+
+void onStart() {
+  std::vector<int> values{3, 1, 2};
+  std::sort(values.begin(), values.end());
+  std::queue<int> pending;
+  pending.push(values.front());
+  std::set<int> unique(values.begin(), values.end());
+  std::unordered_map<std::string, int> bonus{{"extra", 4}};
+  std::unordered_set<std::string> visited{"gate"};
+  std::function<int(int)> square = [](int x) { return x * x; };
+  auto total = std::make_unique<int>(counts.at("crystals") + pending.front() + unique.size()
+    + bonus.at("extra") + visited.count("gate") + square(2) + std::sqrt(9.0));
+  std::ostringstream output;
+  output << "STL " << *total;
+  engine::log(output.str().c_str());
+  std::printf("PRINTF %zu\\n", std::strlen("abc"));
+  std::ifstream hostFile("/etc/passwd");
+  engine::log(hostFile.is_open() ? "UNEXPECTED HOST ACCESS" : "NO HOST FILES");
+}
+
+void onUpdate(double) {
+  counts["crystals"] += 1;
+  engine::log(std::to_string(counts.at("crystals")).c_str());
+}
+`;
+const moduleWithStl = await compiler(source);
+const received = [];
+globalThis.self = { postMessage: data => received.push(data) };
+await import('../src/wasm-script-worker.ts');
+await self.onmessage({ data: { kind: 'init', source: moduleWithStl, properties: {}, spawnPrefix: 'test' } });
+assert.deepEqual(received.shift(), { commands: [] });
+await self.onmessage({ data: { kind: 'event', name: 'onStart', payload: {} } });
+assert.deepEqual(received.shift()?.commands?.map(command => command.text), ['STL 18', 'PRINTF 3', 'NO HOST FILES']);
+for (const expected of ['3', '4']) {
+  await self.onmessage({ data: { kind: 'event', name: 'onUpdate', payload: { argument: 1 / 60 } } });
+  assert.deepEqual(received.shift()?.commands?.map(command => command.text), [expected]);
+}
+console.log('Naraku C++ headers, libc++ operations, global map, logging and WASI isolation verified.');

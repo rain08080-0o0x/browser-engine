@@ -24,7 +24,28 @@ void onUpdate(double seconds) {
 
 `browser_engine.hpp` は自動で読み込まれます。使える関数は `engine::log`、`engine::move`、`engine::setMoveVelocity`、`engine::number`、`engine::isPressed` などです。最初のコンパイルでは約28 MiBのコンパイラ関連ファイルを取得します。コードはブラウザ内でコンパイルされ、サーバーに送信されません。Windows ZIPとAndroid APKには実行用モジュールが入ります。
 
-C++20の単一ソースに対応します。C++標準ライブラリ、外部ライブラリ、例外、RTTI、動的なグローバル初期化は対象外です。初期化処理は `onStart` などに書いてください。
+C++20の単一ソースで、Clang付属のヘッダーに加えて libc++ と wasi-libc のヘッダーを使えます。奈落塔のプロトタイプで使われている標準ヘッダーは `<algorithm>`、`<cctype>`、`<cmath>`、`<cstdint>`、`<cstdio>`、`<cstdlib>`、`<cstring>`、`<map>`、`<queue>`、`<set>`、`<sstream>`、`<string>`、`<vector>` です。これらに加えて共有コードの `<unordered_map>`、`<unordered_set>`、`<fstream>` などもコンパイルを確認しています。[奈落塔の確認対象](https://github.com/rain08080-0o0x/SurvivalRoguelike/tree/c0cd1eaf922bbe13566d147dbe2b0d3b511509f0/DX22_Project)
+
+```cpp
+#include <map>
+#include <string>
+
+std::map<std::string, int> crystalsByArea;
+
+void onStart() {
+  ++crystalsByArea["entrance"];
+  auto message = "Crystals: " + std::to_string(crystalsByArea.at("entrance"));
+  engine::log(message.c_str());
+}
+```
+
+グローバル変数のコンストラクタはスクリプトの初期化時に1回実行されます。`engine::` のゲーム操作は `onStart` などのイベント内で呼びます。標準出力と標準エラー出力はエディタのConsoleへ届きます。例外とRTTIは対象外で、`<fstream>` から端末のファイルを開くことはできません。
+
+### 外部ヘッダーを使う場合
+
+エディタのC++コンパイラは入力欄の1ファイルを使います。自作の小さなヘッダーや移植可能なヘッダーオンリーライブラリは、ライセンスに従い、必要な定義をスクリプトにまとめて使えます。複数の `.hpp` / `.cpp` を使うライブラリには、外部で `wasm32-wasi` 向けに依存関係を含めてビルドし、下記ABIに合わせる方法があります。コンパイル済みモジュールは `kind: "wasm"` の素材とC++スクリプトの `assetId` を関連付けたプロジェクトZIPで読み込めます。既存のABI互換Wasmを使うプロジェクトも再生できます。
+
+Windows SDK、DirectX、ImGuiのWin32／DX11バックエンド、Windows用の `.lib` はブラウザ向けにそのままリンクできません。奈落塔の移植時は、ゲームのルールやデータ処理を流用し、描画・入力・ファイル操作はブラウザ向けに組み直します。
 
 ## サイト内でC#を書く
 
@@ -71,7 +92,8 @@ public class Player
 
 ## Wasm ABI
 
-- モジュールの上限は4 MiB。ゲストがメモリを使う場合、`env.memory` をインポートします。最初は2ページ、最大64ページです。独自メモリとWASIのインポートは使えません。
+- モジュールの上限は4 MiB。ゲストがメモリを使う場合、`env.memory` をインポートします。最初は2ページ、最大64ページです。WASI Preview 1の実行環境は引数と環境変数が空で、標準入力はEOF、ファイル用のディレクトリとネットワーク接続は提供しません。
+- `main` のないモジュールを使います。`__wasm_call_ctors` をエクスポートした場合、エンジンがライフサイクル開始前に一度呼び出します。
 - `onSpawn()`、`onStart()`、`onUpdate(f64 seconds)`、`onTriggerEnter()`、`onAction()`、`onDestroy()` のうち使う関数を同名でエクスポートします。トリガーの相手IDとUIのアクションIDは `event_text` で取得します。
 - 以下のホスト関数は `engine` モジュールからインポートします。ポインターと長さは `i32`、文字列はUTF-8です。
 
