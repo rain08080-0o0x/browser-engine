@@ -42,6 +42,7 @@ jobs:
       - run: npm run build
       - run: node scripts/smoke-cpp.mjs
       - run: node scripts/smoke-prefab.mjs
+      - run: node scripts/smoke-character.mjs
       - run: node scripts/package-win.mjs --template
       - name: Build C++ script example
         run: |

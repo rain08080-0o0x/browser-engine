@@ -215,6 +215,6 @@ JavaScriptは「ゲームスクリプト」から「コードを開く」で編�
 
 1. 「三人称コース」を開いて再生します。キーボードはWASD／矢印とSpace、タッチは左スティックとジャンプボタン、標準マッピング対応のゲームパッドは左スティックとボタン0で操作できます。視点を動かすには3Dビューをドラッグするか、右スティックを倒します。
 2. 「入力設定」で機器ごとの割り当てやアクションを編集します。プロジェクトを保存、Windows ZIPまたはAndroid APKに出力すると設定も含まれます。
-3. 自分のシーンでは、最上位のプレイヤーに「キャラクターコントローラー」を追加します。床や壁は静的コライダーを使い、坂では静的コライダーの「回転を反映」を有効にします。ゲームカメラに「追従カメラ」を追加してプレイヤーを対象に設定します。
+3. 自分のシーンでは、最上位のプレイヤーに「キャラクターコントローラー」を追加します。床や壁は静的コライダーを使い、坂では「静的コライダーを回転（キャラ用）」を有効にします。ゲームカメラに「追従カメラ」を追加してプレイヤーを対象に設定します。
 
-JavaScriptでは `api.input.axis('Move')` が `[横, 前後]` を返し、`api.input.pressed('Jump')`、`justPressed`、`justReleased` でボタンを判定できます。プレイヤーの操作方法を「スクリプト」にすると `api.setMoveVelocity(x, z)` と `api.jump(height)` で制御できます。`Dash` の効果はゲームスクリプトで記述します。C++では `browser_engine::input::axis("Move", 0)` と `browser_engine::input::justPressed("Jump")` を使えます。
+JavaScriptでは `api.input.axis('Move')` が `[横, 前後]` を返し、`api.input.pressed('Jump')`、`justPressed`、`justReleased` でボタンを判定できます。プレイヤーの操作方法を「スクリプト」にすると `api.setMoveVelocity(x, z)` と `api.jump(height)` で制御できます。`Dash` の効果はゲームスクリプトで記述します。C++では `engine::input::axis("Move", 0)` と `engine::input::justPressed("Jump")` を使えます。

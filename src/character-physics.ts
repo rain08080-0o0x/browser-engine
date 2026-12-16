@@ -1,7 +1,7 @@
-import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Collider, GameAction, SceneNode } from './project';
-import { resolveColliderSize } from './project';
+import { resolveColliderSize } from './project.ts';
 import type { InputSnapshot } from './input-config';
 
 type Rapier = typeof import('@dimforge/rapier3d-compat');
