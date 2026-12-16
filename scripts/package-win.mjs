@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { parseArchive } from '../src/archive.ts';
 import { parseProject, runtimeProject } from '../src/project.ts';
 import { needsCpp, prepareCppProject } from '../src/prepare-cpp-project.ts';
+import { needsCSharp, prepareCSharpProject } from '../src/prepare-csharp-project.ts';
 
 const template = process.argv[2] === '--template';
 const projectPath = template ? 'src/demo.json' : process.argv[2] ?? 'src/demo.json';
@@ -15,6 +16,12 @@ let { project, files } = imported
   : { project: parseProject(JSON.parse(await readFile(projectPath, 'utf8'))), files: {} };
 project = runtimeProject(project);
 if (!imported && project.assets.length) throw new Error('Use a project ZIP for projects with assets.');
+if (!template && needsCSharp(project)) {
+  const { createCSharpCompiler } = await import('../src/csharp-compiler.ts');
+  const compiler = await createCSharpCompiler(await readFile(new URL(
+    import.meta.resolve('@repomix/tree-sitter-wasms/out/tree-sitter-c_sharp.wasm'))));
+  project = await prepareCSharpProject(project, new AbortController().signal, message => console.log(message), compiler);
+}
 if (!template && needsCpp(project)) {
   const { createCppCompiler } = await import('../src/cpp-compiler.ts');
   const compiler = await createCppCompiler(await readFile('src/browser_engine.hpp', 'utf8'));

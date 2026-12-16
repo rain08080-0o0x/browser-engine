@@ -171,7 +171,7 @@ function validateProject(project: FlatProject, context: z.RefinementCtx,
           typeof value === 'object' && !Array.isArray(value) && !nodes.has(value.nodeId))) {
           invalid('公開変数のオブジェクト参照が見つかりません。', [...path, nodeIndex, 'components']);
         }
-        if (component.type === 'script' && (component.language === 'csharp' || (component.language === 'cpp' && component.assetId)) &&
+        if (component.type === 'script' && (component.language === 'csharp' || component.language === 'cpp') && component.assetId &&
           (!component.assetId || assets.get(component.assetId)?.kind !== 'wasm')) {
           invalid('スクリプトのWebAssembly素材がありません。', [...path, nodeIndex, 'components']);
         }

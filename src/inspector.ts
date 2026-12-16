@@ -110,43 +110,45 @@ export function renderComponents(
   code.setAttribute('aria-label', 'ゲームスクリプト');
   const jsExample = 'function onStart() { api.log("開始"); }';
   const cppExample = 'void onStart() {\n  engine::log("C++ で開始");\n}';
+  const csExample = 'public class GameScript\n{\n  public void OnStart()\n  {\n    Engine.Log("C# で開始");\n  }\n}';
   const codeEditor = createCodeDialog(node.name, code);
   const language = document.createElement('select');
   language.setAttribute('aria-label', 'スクリプト言語');
   language.add(new Option('JavaScript', 'javascript'));
-  language.add(new Option('C++（コード入力）', 'cpp'));
-  language.add(new Option('C++（コンパイル済みWasm）', 'cpp-wasm'));
-  language.add(new Option('C#（互換Wasmのみ）', 'csharp'));
-  language.value = script?.language === 'cpp' && script.assetId ? 'cpp-wasm' : script?.language ?? 'javascript';
+  language.add(new Option('C++', 'cpp'));
+  language.add(new Option('C#', 'csharp'));
+  language.value = script?.language ?? 'javascript';
   const sources = {
     javascript: !script?.language || script.language === 'javascript' ? script?.source ?? jsExample : jsExample,
     cpp: script?.language === 'cpp' && (!script.assetId || (script.source && script.source !== jsExample))
       ? script.source : cppExample,
+    csharp: script?.language === 'csharp' && !script.assetId ? script.source : csExample,
   };
-  let activeSource: keyof typeof sources = language.value === 'cpp' ? 'cpp' : 'javascript';
+  let activeSource = language.value as keyof typeof sources;
   code.value = sources[activeSource];
-  const assetPick = document.createElement('select');
-  assetPick.setAttribute('aria-label', 'WebAssemblyファイル');
-  assetPick.add(new Option('Wasm素材を選ぶ', ''));
-  for (const asset of assets.filter(asset => asset.kind === 'wasm')) assetPick.add(new Option(asset.name, asset.id));
-  if (script?.assetId) assetPick.value = script.assetId;
+  const legacyAsset = script?.language && script.language !== 'javascript' ? script.assetId : undefined;
+  let useLegacyAsset = Boolean(legacyAsset);
+  const useSource = document.createElement('button');
+  useSource.type = 'button';
+  useSource.textContent = 'コード編集に切り替える';
   const hint = document.createElement('p');
-  hint.textContent = '素材から、このエンジンのABIに対応する .wasm を取り込んで選択します。';
   const fields = createVariableFields(script?.properties ?? {}, options.nodes);
+  const linkedAsset = () => useLegacyAsset && activeSource === script?.language ? legacyAsset : undefined;
+  function showLanguage() {
+    const linked = linkedAsset();
+    useSource.hidden = !linked;
+    codeEditor.open.hidden = Boolean(linked);
+    hint.hidden = activeSource === 'javascript';
+    hint.textContent = linked ? 'このスクリプトは既存のコンパイル済み素材を使用しています。'
+      : activeSource === 'csharp' ? 'ゲーム用C#を再生・ビルド時にこのブラウザで変換します。'
+        : '再生・ビルド時にこのブラウザでコンパイルします。最初にコンパイラを取得します。';
+  }
+  useSource.onclick = () => { useLegacyAsset = false; showLanguage(); };
   function changeLanguage() {
-    const cpp = language.value === 'cpp';
-    const compiled = language.value === 'cpp-wasm' || language.value === 'csharp';
-    if (!compiled) {
-      sources[activeSource] = code.value;
-      activeSource = cpp ? 'cpp' : 'javascript';
-      code.value = sources[activeSource];
-    }
-    hint.textContent = cpp ? '再生・ビルド時にこのブラウザでコンパイルします。最初にコンパイラを取得します。'
-      : '素材から、このエンジンのABIに対応する .wasm を取り込んで選択します。';
-    assetPick.hidden = !compiled;
-    assetPick.required = compiled;
-    codeEditor.open.hidden = compiled;
-    hint.hidden = !compiled && !cpp;
+    sources[activeSource] = code.value;
+    activeSource = language.value as keyof typeof sources;
+    code.value = sources[activeSource];
+    showLanguage();
   }
   language.onchange = changeLanguage;
   changeLanguage();
@@ -154,7 +156,7 @@ export function renderComponents(
   const applyScript = document.createElement('button');
   applyScript.textContent = 'スクリプトを適用';
   scriptForm.onsubmit = event => { event.preventDefault(); apply('script'); };
-  scriptForm.append(language, codeEditor.open, codeEditor.dialog, assetPick, hint, fields.element, applyScript);
+  scriptForm.append(language, codeEditor.open, codeEditor.dialog, useSource, hint, fields.element, applyScript);
   if (script && !options.locked) {
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -163,7 +165,7 @@ export function renderComponents(
     scriptForm.append(remove);
   }
   scriptDetails.append(scriptSummary, scriptForm);
-  const scriptSnapshot = () => JSON.stringify([language.value, assetPick.value, code.value, fields.snapshot()]);
+  const scriptSnapshot = () => JSON.stringify([activeSource, linkedAsset(), code.value, fields.snapshot()]);
   let initialScript = scriptSnapshot();
   const componentsPending = () => input.value !== initialComponents;
   const scriptPending = () => scriptSnapshot() !== initialScript;
@@ -173,12 +175,6 @@ export function renderComponents(
       typed.updateAssets(currentAssets);
       typed.updateNodes(currentNodes);
       fields.updateChoices(currentNodes);
-      const chosenAsset = assetPick.value;
-      assetPick.length = 1;
-      for (const asset of currentAssets) {
-        if (asset.kind === 'wasm') assetPick.add(new Option(asset.name, asset.id));
-      }
-      assetPick.value = chosenAsset;
       panel.replaceChildren(details, scriptDetails);
     },
     accept(mode: ApplyMode, components: Component[]) {
@@ -221,10 +217,10 @@ export function renderComponents(
         if (!scriptForm.reportValidity()) throw new Error('ゲームスクリプトと公開変数の入力を確認してください。');
         const properties = fields.read();
         if (!properties) throw new Error('公開変数の名前を確認してください。');
-        const scriptLanguage = (language.value === 'cpp-wasm' ? 'cpp' : language.value) as NonNullable<typeof currentScript>['language'];
+        const assetId = linkedAsset();
         currentScript = {
-          type: 'script', language: scriptLanguage, source: code.value, properties,
-          ...(assetPick.required ? { assetId: assetPick.value } : {}),
+          type: 'script', language: activeSource, source: assetId ? script?.source ?? '' : code.value, properties,
+          ...(assetId ? { assetId } : {}),
         };
         const index = next.findIndex(component => component?.type === 'script');
         next = [...next];

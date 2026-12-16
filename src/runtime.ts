@@ -178,7 +178,9 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     }
     const owner = current;
     try {
-      const wasm = definition.language === 'cpp' || definition.language === 'csharp';
+      const compiledLanguage = definition.language === 'cpp' || definition.language === 'csharp';
+      if (compiledLanguage && !definition.assetId) throw new Error('スクリプトを含むゲームをエディタからビルドしてください。');
+      const wasm = compiledLanguage && definition.assetId;
       const asset = wasm ? projectData?.assets.find(item => item.id === definition.assetId) : undefined;
       const source = wasm ? (asset && assetFiles[asset.sha256]) : definition.source;
       if (source === undefined) throw new Error('WebAssembly素材が見つかりません。');

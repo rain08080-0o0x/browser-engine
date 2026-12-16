@@ -1,12 +1,12 @@
 # ゲームスクリプトと公開変数
 
-オブジェクトのインスペクターで「ゲームスクリプト」を開きます。JavaScriptとC++は「コードを開く」から直接入力できます。「C++（コンパイル済みWasm）」と「C#（互換Wasmのみ）」では、以下のABIに合う単体の `.wasm` を素材から選びます。
+オブジェクトのインスペクターで「ゲームスクリプト」を開きます。JavaScript、C++、C#を選び、「コードを開く」から直接入力できます。
 
-速度など編集時に変えたい値は「公開変数」に名前、型、値を追加します。数値、文字列、真偽値、Vector3（XYZ）を保存でき、同じスクリプトを使うオブジェクトごとに異なる値を設定できます。JavaScriptでは `properties.speed` のように読み、Wasmでは下記APIを使います。タイマーや途中経過など実行中の状態はコード内の変数で管理します。
+速度など編集時に変えたい値は「公開変数」に名前、型、値を追加します。数値、文字列、真偽値、Vector3（XYZ）を保存でき、同じスクリプトを使うオブジェクトごとに異なる値を設定できます。JavaScriptでは `properties.speed`、C++では `engine::number("speed", 3)`、C#では `Engine.Number("speed", 3)` のように読みます。タイマーや途中経過など実行中の状態はコード内の変数で管理します。
 
 ## サイト内でC++を書く
 
-1. 「C++（コード入力）」を選び、「コードを開く」を押します。
+1. 「C++」を選び、「コードを開く」を押します。
 2. コードを書いて「入力を反映」で閉じ、「再生」または「ビルド」を押します。自動適用を無効にしている場合は、先に「スクリプトを適用」を押します。
 3. コンパイルエラーには `Script.cpp:行:列` が表示されます。対象のシーン名とオブジェクト名を確認して修正します。
 
@@ -26,17 +26,48 @@ void onUpdate(double seconds) {
 
 C++20の単一ソースに対応します。C++標準ライブラリ、外部ライブラリ、例外、RTTI、動的なグローバル初期化は対象外です。初期化処理は `onStart` などに書いてください。
 
-## 外部でC++をコンパイルする例
+## サイト内でC#を書く
 
-```sh
-clang++ --target=wasm32-unknown-unknown -Oz -nostdlib \
-  -Wl,--no-entry -Wl,--import-memory -Wl,--initial-memory=131072 -Wl,--max-memory=4194304 \
-  -o wasmdemo.wasm examples/wasm-script.cpp
+1. 言語で「C#」を選び、「コードを開く」を押します。
+2. コードを反映して「再生」または「ビルド」を押します。自動適用を無効にしている場合は「スクリプトを適用」を先に押します。
+3. 構文エラーや未対応の構文は `Script.cs:行:列` とともに表示されます。
+
+```csharp
+public class Player
+{
+    private double speed;
+
+    public void OnStart()
+    {
+        speed = Engine.Number("speed", 4);
+        Engine.Log("C# で開始");
+    }
+
+    public void OnUpdate(double deltaTime)
+    {
+        var move = Engine.Input.Axis("Move");
+        Engine.SetMoveVelocity(move[0] * speed, move[1] * speed);
+
+        if (Engine.Input.JustPressed("Jump"))
+        {
+            Engine.Jump(0.8);
+        }
+    }
+
+    public void OnTriggerEnter(string otherId)
+    {
+        Engine.Log($"接触 {otherId}");
+    }
+}
 ```
 
-LLVMのClangとwasm-ldが必要です。コンパイル済みの例もダウンロードできます。[wasmdemo.wasm](https://rain08080-0o0x.github.io/browser-engine/examples/wasmdemo.wasm)取り込んだモジュールの公開変数に数値の `speed` と文字列の `message` を設定すると、再生時にメッセージをログに出し、X方向へ移動します。
+この例は、移動方式を「スクリプト」に設定したキャラクターコントローラーに付けます。イベントを1つのクラスにまとめるか、クラスを省いてイベント関数を直接書けます。`OnAction(string actionId)`、`OnSpawn(string objectId)`、`OnDestroy(string objectId)` も使えます。
 
-C#の選択肢でも同じWasm ABIを使います。C#ツールチェーンがこのABIの単体モジュールを出力できる場合に読み込めます。通常の .NET ブラウザ出力、DLL、UnityのC#スクリプトはこの形式と異なります。.NETランタイム一式を読み込む機能と `.cs` の自動コンパイルは未実装です。
+公開変数は `Engine.Number`、`Engine.Text`、`Engine.Boolean`、`Engine.Vector` から読みます。`Engine.Input.Pressed`、`JustPressed`、`JustReleased`、`Axis` で入力を取得できます。オブジェクト操作は `Engine.GetPosition`、`Engine.SetPosition`、`Engine.Destroy` などを使います。`Engine.Spawn("template", Engine.Transform(new[] { 0.0, 1.0, 0.0 }))` でTransformを指定できます。
+
+ゲーム用のC#サブセットです。基本型、変数、フィールド、関数、条件分岐、ループ、一次元配列、基本的な文字列補間と一部の `Math` 関数に対応します。数値計算にはJavaScriptの数値を使うため、整数除算など.NETとは異なる結果になる場合があります。.NETの標準ライブラリ全体、NuGet、Unity API、継承、ジェネリック、async、完全な静的型検査は対象外です。
+
+変換はブラウザ内で行われます。編集用のプロジェクトZIPにはC#ソースが残り、Windows ZIPとAndroid APKには変換済みの実行コードが入ります。既存プロジェクトのコンパイル済み素材も再生できます。編集に移るにはそのスクリプトの「コード編集に切り替える」を使います。
 
 ## Wasm ABI
 

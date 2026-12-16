@@ -4,6 +4,7 @@ import { detachPrefab, discardedOverrides, findPrefab, placePrefab, registerPref
 import { openPrefabEditor } from './prefab-editor';
 import { editorSettings } from './editor-settings';
 import { needsCpp } from './prepare-cpp-project';
+import { needsCSharp } from './prepare-csharp-project';
 import { touchGameplay } from './touch-controls';
 import { enableTransformInput } from './transform-input';
 import { enableHierarchyDrag } from './hierarchy-drag';
@@ -594,6 +595,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   async function prepareRun(target: Project, assets: AssetFiles, signal: AbortSignal,
     progress: (message: string, percent: number) => void) {
     target = runtimeProject(target);
+    if (needsCSharp(target)) target = await (await import('./prepare-csharp')).prepareCSharp(target, signal, progress);
     if (!needsCpp(target)) {
       return { project: target, files: assets };
     }
