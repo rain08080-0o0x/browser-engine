@@ -1,9 +1,10 @@
 import { renderComponents } from './inspector';
 import { addNode, subtree } from './scene-edit';
 import type { Asset, PrefabDefinition, SceneNode } from './project';
+import type { InputAction } from './input-config';
 
 export function openPrefabEditor(definition: PrefabDefinition, assets: Asset[], scenes: { id: string; name: string }[],
-  save: (next: PrefabDefinition) => boolean) {
+  save: (next: PrefabDefinition) => boolean, input?: InputAction[]) {
   const draft = structuredClone(definition);
   const scene = { id: draft.id, name: draft.name, nodes: draft.nodes, activeCameraId: '' };
   const dialog = document.createElement('dialog');
@@ -144,7 +145,7 @@ export function openPrefabEditor(definition: PrefabDefinition, assets: Asset[], 
       node.components = controller.read(next);
       readFields();
       render();
-    }), { definition: true, nodes: scene.nodes, scenes });
+    }), { definition: true, nodes: scene.nodes, scenes, input: () => input });
     controller.show(assets, scene.nodes);
   }
 

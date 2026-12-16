@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { CompletionContext } from '@codemirror/autocomplete';
+import { cpp } from '@codemirror/lang-cpp';
+import { javascript } from '@codemirror/lang-javascript';
+import { StreamLanguage } from '@codemirror/language';
+import { csharp } from '@codemirror/legacy-modes/mode/clike';
+import { EditorState } from '@codemirror/state';
+import { defaultInput } from '../src/input-config.ts';
+import { scriptCompletions } from '../src/script-completion.ts';
+
+const languages = { javascript: javascript(), cpp: cpp(), csharp: StreamLanguage.define(csharp) };
+const variables = [{ name: 'speed', type: 'number' }, { name: 'player name', type: 'string' }];
+const actions = [...defaultInput, { name: 'Double Jump', type: 'button', bindings: [] }];
+function complete(language, text, pos = text.length, explicit = false) {
+  const state = EditorState.create({ doc: text, extensions: [languages[language]] });
+  return scriptCompletions(new CompletionContext(state, pos, explicit), { language, variables, actions });
+}
+const labels = result => result.options.map(item => item.label);
+assert(labels(complete('javascript', 'api.')).includes('setMoveVelocity'));
+assert(!labels(complete('cpp', 'engine::')).includes('addUi'));
+assert.deepEqual(labels(complete('javascript', 'properties.')), ['speed']);
+assert(labels(complete('javascript', 'properties["')).includes('player name'));
+assert.deepEqual(labels(complete('csharp', 'Engine.Number("')), ['speed']);
+assert(labels(complete('csharp', 'Engine.Input.JustPressed("')).includes('Double Jump'));
+assert(!labels(complete('cpp', 'engine::input::axis("')).includes('Jump'));
+assert(labels(complete('cpp', 'engine::input::axis("')).includes('Move'));
+assert.equal(complete('cpp', '#include <ma').options.find(item => item.label === 'map').apply, 'map>');
+const alreadyClosed = complete('cpp', '#include <ma>', 12);
+assert.equal(alreadyClosed.options.find(item => item.label === 'map').apply, 'map');
+const middle = complete('javascript', 'api.setMoveVelocity()', 'api.setMo'.length);
+assert.equal(middle.from, 4);
+assert.equal(middle.to, 'api.setMoveVelocity'.length);
+assert.equal(complete('javascript', '// api.set'), null);
+assert.equal(complete('cpp', '// engine::'), null);
+assert.equal(complete('csharp', '// Engine.'), null);
+assert.equal(complete('javascript', 'const message = "api.set'), null);
+assert(labels(complete('javascript', 'function onUpd')).includes('onUpdate'));
+assert(labels(complete('csharp', 'public void OnUpd')).includes('OnUpdate'));
+assert(labels(complete('cpp', '', 0, true)).includes('onStart'));
+console.log('Completion: engine members, typed properties, project actions, C++ headers, events, token replacement and comments passed.');

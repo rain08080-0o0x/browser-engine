@@ -114,6 +114,10 @@ export function createVariableFields(initial: ScriptProperties, nodeChoices: Nod
   fieldset.append(legend, rows, add);
   return {
     element: fieldset,
+    descriptions() {
+      return entries.filter(entry => entry.name.value.trim())
+        .map(entry => ({ name: entry.name.value, type: entry.kind.value }));
+    },
     updateChoices(choices: NodeChoice[]) {
       nodeChoices = choices;
       for (const entry of entries) entry.setChoices(choices, entry.nodeSelect.value);

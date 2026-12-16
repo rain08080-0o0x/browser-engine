@@ -1,5 +1,6 @@
 import { createComponentFields } from './component-fields';
 import { createCodeDialog } from './code-dialog';
+import { defaultInput, type InputAction } from './input-config';
 import { createColliderSettings } from './collider-inspector';
 import { createVariableFields } from './script-variables';
 import type { Asset, SceneNode } from './project';
@@ -28,7 +29,8 @@ export function componentTemplate(kind: Component['type']): Component {
 export function renderComponents(
   panel: HTMLElement, node: SceneNode, assets: Asset[], activeCameraId: string,
   apply: (mode: ApplyMode, activate?: boolean) => void,
-  options: { locked?: boolean; definition?: boolean; nodes?: SceneNode[]; scenes?: { id: string; name: string }[] } = {},
+  options: { locked?: boolean; definition?: boolean; nodes?: SceneNode[]; scenes?: { id: string; name: string }[];
+    input?: () => InputAction[] | undefined } = {},
 ) {
   const details = document.createElement('details');
   details.open = panel.querySelector('details')?.open ?? false;
@@ -104,14 +106,9 @@ export function renderComponents(
   scriptDetails.open = panel.querySelectorAll('details')[1]?.open ?? false;
   const scriptSummary = document.createElement('summary');
   scriptSummary.textContent = 'ゲームスクリプト';
-  const code = document.createElement('textarea');
-  code.rows = 12;
-  code.spellcheck = false;
-  code.setAttribute('aria-label', 'ゲームスクリプト');
   const jsExample = 'function onStart() { api.log("開始"); }';
   const cppExample = 'void onStart() {\n  engine::log("C++ で開始");\n}';
   const csExample = 'public class GameScript\n{\n  public void OnStart()\n  {\n    Engine.Log("C# で開始");\n  }\n}';
-  const codeEditor = createCodeDialog(node.name, code);
   const language = document.createElement('select');
   language.setAttribute('aria-label', 'スクリプト言語');
   language.add(new Option('JavaScript', 'javascript'));
@@ -125,14 +122,16 @@ export function renderComponents(
     csharp: script?.language === 'csharp' && !script.assetId ? script.source : csExample,
   };
   let activeSource = language.value as keyof typeof sources;
-  code.value = sources[activeSource];
+  const fields = createVariableFields(script?.properties ?? {}, options.nodes);
+  const codeEditor = createCodeDialog(node.name, () => ({ language: activeSource,
+    actions: options.input?.() ?? defaultInput, variables: fields.descriptions() }));
+  codeEditor.value = sources[activeSource];
   const legacyAsset = script?.language && script.language !== 'javascript' ? script.assetId : undefined;
   let useLegacyAsset = Boolean(legacyAsset);
   const useSource = document.createElement('button');
   useSource.type = 'button';
   useSource.textContent = 'コード編集に切り替える';
   const hint = document.createElement('p');
-  const fields = createVariableFields(script?.properties ?? {}, options.nodes);
   const linkedAsset = () => useLegacyAsset && activeSource === script?.language ? legacyAsset : undefined;
   function showLanguage() {
     const linked = linkedAsset();
@@ -145,9 +144,9 @@ export function renderComponents(
   }
   useSource.onclick = () => { useLegacyAsset = false; showLanguage(); };
   function changeLanguage() {
-    sources[activeSource] = code.value;
+    sources[activeSource] = codeEditor.value;
     activeSource = language.value as keyof typeof sources;
-    code.value = sources[activeSource];
+    codeEditor.value = sources[activeSource];
     showLanguage();
   }
   language.onchange = changeLanguage;
@@ -165,7 +164,7 @@ export function renderComponents(
     scriptForm.append(remove);
   }
   scriptDetails.append(scriptSummary, scriptForm);
-  const scriptSnapshot = () => JSON.stringify([activeSource, linkedAsset(), code.value, fields.snapshot()]);
+  const scriptSnapshot = () => JSON.stringify([activeSource, linkedAsset(), codeEditor.value, fields.snapshot()]);
   let initialScript = scriptSnapshot();
   const componentsPending = () => input.value !== initialComponents;
   const scriptPending = () => scriptSnapshot() !== initialScript;
@@ -219,7 +218,7 @@ export function renderComponents(
         if (!properties) throw new Error('公開変数の名前を確認してください。');
         const assetId = linkedAsset();
         currentScript = {
-          type: 'script', language: activeSource, source: assetId ? script?.source ?? '' : code.value, properties,
+          type: 'script', language: activeSource, source: assetId ? script?.source ?? '' : codeEditor.value, properties,
           ...(assetId ? { assetId } : {}),
         };
         const index = next.findIndex(component => component?.type === 'script');

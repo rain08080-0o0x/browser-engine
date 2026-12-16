@@ -4,10 +4,9 @@ import demo from './demo.json';
 import { parseProject, runtimeProject, type AssetFiles } from './project';
 import { createRuntime } from './runtime';
 import { touchGameplay } from './touch-controls';
-import { element, startEditor } from './editor';
 
-const status = element('status');
-const canvas = element<HTMLCanvasElement>('viewport');
+const status = document.getElementById('status')!;
+const canvas = document.querySelector<HTMLCanvasElement>('#viewport')!;
 const player = new URLSearchParams(location.search).get('mode') === 'player';
 
 async function start() {
@@ -31,9 +30,10 @@ async function start() {
     canvas.focus({ preventScroll: true });
     canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }));
   } else {
+    const { startEditor } = await import('./editor');
     let saved;
     try { saved = await restoreWorkspace(); }
-    catch { element('save-status').textContent = '自動保存を読み込めませんでした。'; }
+    catch { document.getElementById('save-status')!.textContent = '自動保存を読み込めませんでした。'; }
     startEditor(canvas, runtime, saved?.project ?? project, saved?.files ?? {});
   }
   window.addEventListener('pagehide', event => {

@@ -21,7 +21,7 @@ import { createEditorView } from './editor-view';
 import type { ColliderPreviewMode } from './collider-preview';
 import type { createRuntime } from './runtime';
 
-export function element<T extends HTMLElement = HTMLElement>(id: string): T {
+function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 const fields = [
@@ -371,7 +371,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
           history.record(previous);
           refreshHistory();
           scheduleSave();
-        }, { locked: Boolean(linked), nodes: nodes(), scenes: project.scenes });
+        }, { locked: Boolean(linked), nodes: nodes(), scenes: project.scenes, input: () => project.input });
       draft = { sceneId, nodeId: node.id, inspector };
       componentDrafts.set(key, draft);
     }
@@ -658,7 +658,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       const ok = edit(draft => { updatePrefab(draft, next); return selected; });
       if (!ok) throw new Error(status.textContent ?? 'Prefabを更新できません。');
       return ok;
-    });
+    }, project.input);
   }
 
   function renderPrefabSelection(linked: ReturnType<typeof findPrefab>) {
