@@ -1,6 +1,6 @@
 import { CLANG_DRIVER_DEFAULT_ARGS, compilerDiagnostics, createToolchain } from '@live-codes/clang-wasm/toolchain';
 
-const events = new Set(['onStart', 'onSpawn', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy']);
+const events = new Set(['onStart', 'onSpawn', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy', 'onAnimationEnd', 'onQueryResult', 'onSaveResult']);
 
 export async function createCppCompiler(header: string, baseUrl?: string) {
   const toolchain = await createToolchain({ baseUrl });

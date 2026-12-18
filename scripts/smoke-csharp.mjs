@@ -69,3 +69,17 @@ legacy.assets.push({ id: 'legacy', name: 'legacy.wasm', kind: 'wasm', mime: 'app
 assert(!needsCSharp(parseProject(legacy)));
 assert.deepEqual(await prepareCSharpProject(legacy, signal, () => {}, () => assert.fail('Compiled legacy asset')), legacy);
 console.log('C# source archive, runtime preparation, lifecycle, properties, input, diagnostics and legacy asset preservation passed.');
+
+const combat = compile(`void OnStart() {
+  Engine.Raycast("swing", new[] {0.0, 1.0, 0.0}, new[] {0.0, 0.0, 1.0}, 2, "actors");
+  Engine.SaveData("wins", "1");
+}
+void OnQueryResult(string key) { Engine.Log(key); }
+void OnSaveResult(string key) { Engine.Log(Engine.SaveStatus()); }`);
+const effects = [];
+runInNewContext(combat + '\nonStart(); onQueryResult("swing"); onSaveResult("wins");', {
+  properties: {},
+  api: { raycast: (key, _origin, _direction, distance, filter) => effects.push([key, distance, filter]),
+    saveData: (key, value) => effects.push([key, value]), log: value => effects.push(value), saveStatus: () => 'saved' },
+});
+assert.deepEqual(effects, [['swing', 2, 'actors'], ['wins', '1'], 'swing', 'saved']);

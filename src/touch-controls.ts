@@ -14,7 +14,7 @@ export function createTouchControls(root: HTMLElement, activate: () => void, cha
   function refresh() {
     keys.clear();
     controls.clear();
-    for (const [control] of active) if (control.dataset.key) controls.add(control.dataset.key === 'Space' ? 'jump' : 'dash');
+    for (const [control] of active) if (control.dataset.touchAction) controls.add(control.dataset.touchAction);
     for (const input of active.values()) {
       for (const key of input.keys) keys.add(key);
     }
@@ -80,7 +80,10 @@ export function createTouchControls(root: HTMLElement, activate: () => void, cha
   return {
     keys, controls, get axis() { return axis; },
     reset,
-    show(playing: boolean) { root.hidden = !playing || !touchGameplay; },
+    show(playing: boolean, attack = false) {
+      root.hidden = !playing || !touchGameplay;
+      root.querySelector<HTMLElement>('[data-touch-action="attack"]')!.hidden = !attack;
+    },
     dispose() { reset(); root.hidden = true; controller.abort(); },
   };
 }

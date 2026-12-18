@@ -1,5 +1,7 @@
 import type { InputSnapshot } from './input-config';
 import type { ScriptProperties } from './project';
+import type { QueryHit } from './scene-queries';
+import type { SaveResult } from './game-saves';
 import JavaScriptWorker from './script-worker.ts?worker&inline';
 import WasmWorker from './wasm-script-worker.ts?worker&inline';
 import { z } from 'zod';
@@ -9,6 +11,7 @@ const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 const id = z.string().min(1).max(128);
 const position = z.tuple([coordinate, coordinate, coordinate]);
 const dimension = z.number().finite().positive().max(1000);
+const filter = z.enum(['all', 'actors', 'solids']);
 const transform = z.object({
   position, rotation: position, scale: z.tuple([dimension, dimension, dimension]),
 }).strict();
@@ -16,7 +19,12 @@ const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('spawn'), id, templateId: id, transform }),
   z.object({ type: z.literal('destroy'), id }),
   z.object({ type: z.literal('jump'), height: z.number().positive().max(100) }),
-  z.object({ type: z.literal('velocity'), x: z.number().min(-20).max(20), z: z.number().min(-20).max(20) }),
+  z.object({ type: z.literal('velocity'), id: id.optional(), x: z.number().min(-20).max(20), z: z.number().min(-20).max(20) }),
+  z.object({ type: z.literal('rotation'), id, x: coordinate, y: coordinate, z: coordinate }),
+  z.object({ type: z.literal('playAnimation'), id, clip: z.string().min(1).max(256), loop: z.boolean(), speed: z.number().positive().max(10) }),
+  z.object({ type: z.literal('stopAnimation'), id }),
+  z.object({ type: z.literal('raycast'), id, origin: position, direction: position, distance: dimension, filter }),
+  z.object({ type: z.literal('overlapSphere'), id, origin: position, radius: dimension, filter }),
   z.object({ type: z.literal('setPosition'), id, x: coordinate, y: coordinate, z: coordinate }),
   z.object({ type: z.literal('moveObject'), id, x: axis, y: axis, z: axis }),
   z.object({ type: z.literal('move'), x: axis, y: axis, z: axis }),
@@ -27,10 +35,15 @@ const command = z.discriminatedUnion('type', [
     text: z.string().max(200), left: z.number().min(0).max(100), top: z.number().min(0).max(100), assetId: id.optional() }),
   z.object({ type: z.literal('enabled'), id, enabled: z.boolean() }),
   z.object({ type: z.literal('text'), id, text: z.string().max(200) }),
+  z.object({ type: z.literal('uiValue'), id, value: z.number().min(0).max(1) }),
+  z.object({ type: z.literal('saveData'), id, value: z.string().max(4096) }),
+  z.object({ type: z.literal('loadData'), id }),
+  z.object({ type: z.literal('deleteData'), id }),
 ]);
 const commands = z.array(command).max(32);
 export type ScriptCommand = z.infer<typeof command>;
-type EventName = 'onSpawn' | 'onStart' | 'onUpdate' | 'onAction' | 'onTriggerEnter' | 'onDestroy';
+type EventName = 'onSpawn' | 'onStart' | 'onUpdate' | 'onAction' | 'onTriggerEnter' | 'onDestroy' |
+  'onAnimationEnd' | 'onQueryResult' | 'onSaveResult';
 export type ScriptPayload = {
   objectId: string;
   grounded: boolean;
@@ -39,6 +52,8 @@ export type ScriptPayload = {
   keys: string[];
   actions?: InputSnapshot;
   argument?: string | number;
+  hits?: QueryHit[];
+  save?: SaveResult;
 };
 
 export function createScriptHost(

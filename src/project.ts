@@ -40,7 +40,7 @@ const component = z.discriminatedUnion('type', [
     sizeProperty: z.string().min(1).max(64).optional(),
     once: z.boolean().optional(), actions: actions.optional() }).strict(),
   z.object({ type: z.literal('audio'), assetId: id, loop: z.boolean(), volume: unit }).strict(),
-  z.object({ type: z.literal('ui'), kind: z.enum(['text', 'button', 'image']),
+  z.object({ type: z.literal('ui'), kind: z.enum(['text', 'button', 'image', 'meter']), value: unit.optional(),
     text: z.string().max(200), assetId: id.optional(), left: z.number().min(0).max(100),
     top: z.number().min(0).max(100), actions: actions.optional() }).strict(),
   z.object({ type: z.literal('script'), source: z.string().max(32_768),
@@ -80,6 +80,7 @@ const sceneSchema = z.object({
   id, name: z.string().min(1), activeCameraId: id, nodes: z.array(node).max(500),
 }).strict();
 const flatShape = {
+  saveId: z.uuid().optional(),
   id, name: z.string().min(1), startSceneId: id, input: inputActions.optional(), assets: z.array(asset).max(1999),
 };
 const prefabDefinition = z.object({

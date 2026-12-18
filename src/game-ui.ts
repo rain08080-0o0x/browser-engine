@@ -31,7 +31,8 @@ export function createGameUi(
     sounds.set(audio, owner);
     if (!paused) void audio.play().catch(() => { sounds.delete(audio); });
   }
-  type Widget = { id: string; kind: 'text' | 'button' | 'image'; text: string; left: number; top: number; assetId?: string };
+  type Widget = { id: string; kind: 'text' | 'button' | 'image' | 'meter'; text: string;
+    left: number; top: number; assetId?: string; value?: number };
   let score = 0;
   let mounted = false;
   let paused = false;
@@ -41,12 +42,16 @@ export function createGameUi(
       labels.delete(old);
       old.remove();
     }
-    const widget = document.createElement(component.kind === 'text' ? 'div' : component.kind === 'button' ? 'button' : 'img');
+    const tag = { text: 'div', button: 'button', image: 'img', meter: 'meter' } as const;
+    const widget = document.createElement(tag[component.kind]);
     widgets.set(component.id, widget);
     widget.className = 'game-widget';
     widget.style.left = component.left + '%';
     widget.style.top = component.top + '%';
-    if (widget instanceof HTMLImageElement) {
+    if (widget instanceof HTMLMeterElement) {
+      widget.setAttribute('aria-label', component.text);
+      widget.value = component.value ?? 1;
+    } else if (widget instanceof HTMLImageElement) {
       widget.alt = component.text;
       const url = assetUrl(component.assetId!);
       if (url) widget.src = url;
@@ -90,6 +95,10 @@ export function createGameUi(
         labels.set(widget, text);
         widget.textContent = text;
       }
+    },
+    setValue(id: string, value: number) {
+      const widget = widgets.get(id);
+      if (widget instanceof HTMLMeterElement) widget.value = value;
     },
     removeNode(id: string) {
       audioNodes.delete(id);

@@ -92,11 +92,38 @@ public class Player
 
 変換はブラウザ内で行われます。編集用のプロジェクトZIPにはC#ソースが残り、Windows ZIPとAndroid APKには変換済みの実行コードが入ります。既存プロジェクトのコンパイル済み素材も再生できます。編集に移るにはそのスクリプトの「コード編集に切り替える」を使います。
 
+## アニメーションと当たり判定
+
+「戦闘サンプル」のプレイヤーに、敵を含む戦闘処理をまとめています。HPはゲーム側の変数で管理し、ゲームUIの `meter` を `setUiValue(id, 0〜1)` で更新します。ゲージの初期値はインスペクターで変更できます。
+
+- `api.playAnimation(id, clip, loop = false, speed = 1)` は、対象のGLBに含まれるクリップを再生します。再生中の同じクリップを同じ設定で指定しても先頭に戻りません。自然終了時は対象自身の `onAnimationEnd(clip)` が呼ばれます。`api.stopAnimation(id)` で停止できます。
+- `api.raycast(requestId, origin, direction, distance, filter = 'all')` は、ワールド座標からレイを飛ばし、最初に当たった形状を返します。方向は正規化されます。`api.overlapSphere(requestId, center, radius, filter = 'all')` は球と重なる形状を、中心が近い順に最大16件返します。
+- `filter` は `all`、`actors`、`solids` から選びます。`actors` は動的箱とキャラクター、`solids` は静的箱です。呼び出し元自身、無効なオブジェクト、トリガーは除外されます。対象は、箱コライダーとキャラクターのカプセルです。
+- 結果は `onQueryResult(requestId)` に届きます。その中で `api.queryHitCount()`、`api.queryHitId(i)`、`api.queryHitDistance(i)`、`api.queryHitPoint(i)`、`api.queryHitNormal(i)` を使います。球の距離は対象の中心までの距離です。位置と法線を返すのはレイだけです。
+
+```js
+function onAnimationEnd(clip) {
+  if (clip === 'Attack') api.raycast('attack', api.position, [0, 0, 1], 2);
+}
+
+function onQueryResult(requestId) {
+  if (requestId === 'attack' && api.queryHitCount() > 0) api.log(api.queryHitId(0));
+}
+```
+
+C#では `Engine.PlayAnimation`、`Engine.Raycast`、`OnAnimationEnd(string clip)`、`OnQueryResult(string requestId)` のように使います。C++では `engine::playAnimation`、`engine::raycast`、`engine::overlapSphere` を使います。座標はXYZの各成分を渡し、フィルターは `engine::QueryFilter::Actors` などで指定します。C++のイベントは引数なしで宣言し、クリップ名やリクエストIDは `engine::abi::event_text` で取得します。
+
+## プレイヤーのセーブデータ
+
+`api.saveData(key, text)` で文字列を保存し、`api.loadData(key)` で読み、`api.deleteData(key)` で削除します。オブジェクトを保存する場合は `JSON.stringify` で文字列にします。結果は `onSaveResult(key)` に届き、`api.saveStatus()` が `saved`、`loaded`、`missing`、`deleted`、`error` のいずれかを返します。`loaded` のときは `api.saveValue()` で値を取得できます。
+
+保存先は実行環境のIndexedDBです。エディタ再生と出力したゲームは別々の領域を使い、同じプロジェクトのシーン間や次回起動時に値を引き継ぎます。1プロジェクト最大32件、1件4,096バイト、全体で約32 KiBです。戦闘サンプルは勝利数を保存します。C#の `Engine.SaveData` やC++の `engine::saveData` からも使えます。
+
 ## Wasm ABI
 
 - モジュールの上限は4 MiB。ゲストがメモリを使う場合、`env.memory` をインポートします。最初は2ページ、最大64ページです。WASI Preview 1の実行環境は引数と環境変数が空で、標準入力はEOF、ファイル用のディレクトリとネットワーク接続は提供しません。
 - `main` のないモジュールを使います。`__wasm_call_ctors` をエクスポートした場合、エンジンがライフサイクル開始前に一度呼び出します。
-- `onSpawn()`、`onStart()`、`onUpdate(f64 seconds)`、`onTriggerEnter()`、`onAction()`、`onDestroy()` のうち使う関数を同名でエクスポートします。トリガーの相手IDとUIのアクションIDは `event_text` で取得します。
+- `onSpawn()`、`onStart()`、`onUpdate(f64 seconds)`、`onTriggerEnter()`、`onAction()`、`onDestroy()`、`onAnimationEnd()`、`onQueryResult()`、`onSaveResult()` のうち使う関数を同名でエクスポートします。文字列引数は `event_text` で取得します。
 - 以下のホスト関数は `engine` モジュールからインポートします。ポインターと長さは `i32`、文字列はUTF-8です。
 
 | 関数 | 引数と結果 |

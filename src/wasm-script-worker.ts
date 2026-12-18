@@ -2,7 +2,7 @@ import type { ScriptCommand, ScriptPayload } from './script-host';
 import { createScriptWasi, scriptWasiModule } from './script-wasi.ts';
 
 import type { ScriptProperties } from './project';
-const eventNames = new Set(['onSpawn', 'onStart', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy']);
+const eventNames = new Set(['onSpawn', 'onStart', 'onUpdate', 'onTriggerEnter', 'onAction', 'onDestroy', 'onAnimationEnd', 'onQueryResult', 'onSaveResult']);
 const memory = new WebAssembly.Memory({ initial: 2, maximum: 64 });
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -12,6 +12,7 @@ let payload: ScriptPayload | undefined;
 let commands: ScriptCommand[] = [];
 let spawnPrefix = "";
 let serial = 0;
+const queryFilter = (filter: number) => filter === 1 ? 'actors' : filter === 2 ? 'solids' : 'all';
 
 const wasi = createScriptWasi(memory, text => {
   if (commands.length < 32) commands.push({ type: 'log', text });
@@ -49,6 +50,31 @@ const engine = {
   jump: (height: number) => push({ type: 'jump', height }),
   is_grounded: () => Number(payload?.grounded ?? false),
   set_move_velocity: (x: number, z: number) => push({ type: 'velocity', x, z }),
+  set_object_velocity: (pointer: number, length: number, x: number, z: number) =>
+    push({ type: 'velocity', id: read(pointer, length, 128), x, z }),
+  set_rotation: (pointer: number, length: number, x: number, y: number, z: number) =>
+    push({ type: 'rotation', id: read(pointer, length, 128), x, y, z }),
+  play_animation: (pointer: number, length: number, clip: number, clipLen: number, loop: number, speed: number) =>
+    push({ type: 'playAnimation', id: read(pointer, length, 128), clip: read(clip, clipLen, 256), loop: Boolean(loop), speed }),
+  stop_animation: (pointer: number, length: number) => push({ type: 'stopAnimation', id: read(pointer, length, 128) }),
+  raycast: (pointer: number, length: number, x: number, y: number, z: number,
+    dx: number, dy: number, dz: number, distance: number, filter: number) =>
+    push({ type: 'raycast', id: read(pointer, length, 128), origin: [x, y, z], direction: [dx, dy, dz], distance, filter: queryFilter(filter) }),
+  overlap_sphere: (pointer: number, length: number, x: number, y: number, z: number, radius: number, filter: number) =>
+    push({ type: 'overlapSphere', id: read(pointer, length, 128), origin: [x, y, z], radius, filter: queryFilter(filter) }),
+  query_hit_count: () => payload?.hits?.length ?? 0,
+  query_hit_id: (index: number, output: number, capacity: number) => write(payload?.hits?.[index]?.id ?? '', output, capacity),
+  query_hit_distance: (index: number) => payload?.hits?.[index]?.distance ?? -1,
+  query_hit_vector: (index: number, axis: number, normal: number) =>
+    (normal ? payload?.hits?.[index]?.normal : payload?.hits?.[index]?.point)?.[axis] ?? NaN,
+  save_data: (pointer: number, length: number, value: number, size: number) =>
+    push({ type: 'saveData', id: read(pointer, length, 128), value: read(value, size, 4096) }),
+  load_data: (pointer: number, length: number) => push({ type: 'loadData', id: read(pointer, length, 128) }),
+  delete_data: (pointer: number, length: number) => push({ type: 'deleteData', id: read(pointer, length, 128) }),
+  save_status: (output: number, capacity: number) => write(payload?.save?.status ?? '', output, capacity),
+  save_value: (output: number, capacity: number) => write(payload?.save?.value ?? '', output, capacity),
+  set_ui_value: (pointer: number, length: number, value: number) =>
+    push({ type: 'uiValue', id: read(pointer, length, 128), value }),
   move: (x: number, y: number, z: number) => push({ type: 'move', x, y, z }),
   log: (pointer: number, length: number) => push({ type: 'log', text: read(pointer, length) }),
   set_text: (id: number, idLength: number, text: number, length: number) =>

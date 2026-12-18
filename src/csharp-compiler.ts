@@ -3,10 +3,15 @@ import { Language, Parser, type Node } from 'web-tree-sitter';
 const events = {
   OnStart: ['onStart', 0], OnUpdate: ['onUpdate', 1], OnTriggerEnter: ['onTriggerEnter', 1],
   OnAction: ['onAction', 1], OnSpawn: ['onSpawn', 1], OnDestroy: ['onDestroy', 1],
+  OnAnimationEnd: ['onAnimationEnd', 1], OnQueryResult: ['onQueryResult', 1],
+  OnSaveResult: ['onSaveResult', 1],
 } as const;
 const engineMethods = new Set([
   'Log', 'Jump', 'IsGrounded', 'SetMoveVelocity', 'Move', 'LoadScene', 'PlaySound', 'AddUi', 'SetEnabled',
   'SetText', 'Spawn', 'Destroy', 'GetPosition', 'SetPosition', 'MoveObject', 'IsPressed',
+  'SetObjectMoveVelocity', 'SetRotation', 'PlayAnimation', 'StopAnimation', 'SetUiValue', 'Raycast', 'OverlapSphere',
+  'QueryHitCount', 'QueryHitId', 'QueryHitDistance', 'QueryHitPoint', 'QueryHitNormal',
+  'SaveData', 'LoadData', 'DeleteData', 'SaveStatus', 'SaveValue',
 ]);
 const mathMethods = new Set([
   'Abs', 'Min', 'Max', 'Sqrt', 'Pow', 'Sin', 'Cos', 'Tan', 'Asin', 'Acos', 'Atan', 'Atan2', 'Log', 'Log10',

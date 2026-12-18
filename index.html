@@ -13,6 +13,7 @@
         <button id="redo">やり直す</button>
         <button id="sample">サンプルを開く</button>
         <button id="character-course">三人称コース</button>
+        <button id="combat-course">戦闘サンプル</button>
         <button id="input-settings">入力設定</button>
         <button id="play">再生</button>
         <button id="console-toggle" type="button" aria-controls="diagnostics" aria-expanded="false">Console</button>
@@ -75,6 +76,7 @@
           <button id="duplicate">複製</button>
           <button id="delete">削除</button>
         </div>
+        <input id="hierarchy-search" type="search" aria-label="階層を検索" placeholder="階層を検索">
         <div id="nodes" tabindex="0" role="region" aria-label="オブジェクト階層"></div>
         <div id="hierarchy-root-drop">ルートに移動</div>
       </aside>
@@ -85,8 +87,9 @@
         <div id="touch-controls" hidden>
           <div class="touch-stick" role="group" aria-label="移動" data-stick><span></span></div>
           <div class="touch-actions">
-            <button type="button" tabindex="-1" data-key="ShiftLeft">ダッシュ</button>
-            <button type="button" tabindex="-1" data-key="Space">ジャンプ</button>
+            <button type="button" tabindex="-1" data-key="ShiftLeft" data-touch-action="dash">ダッシュ</button>
+            <button type="button" tabindex="-1" data-key="Space" data-touch-action="jump">ジャンプ</button>
+            <button type="button" tabindex="-1" data-key="KeyF" data-touch-action="attack" hidden>攻撃</button>
           </div>
         </div>
       </div>
@@ -129,6 +132,7 @@
     <section id="assets-panel" hidden>
       <h2>素材</h2>
       <label>素材を追加<input id="asset-open" type="file" accept=".glb,.png,.jpg,.jpeg,.wav,.ogg,.wasm" multiple></label>
+      <input id="asset-search" type="search" aria-label="素材とPrefabを検索" placeholder="素材とPrefabを検索">
       <div id="asset-list"></div>
       <h2>Prefab</h2>
       <div class="tools">

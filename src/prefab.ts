@@ -10,7 +10,7 @@ const fieldsByType: Record<Component['type'], readonly string[]> = {
   material: ['color', 'textureId', 'roughness', 'metallic', 'castShadows', 'receiveShadows'],
   collider: ['mode', 'size', 'sizeSource', 'sizeProperty', 'once', 'rotated'],
   audio: ['assetId', 'loop', 'volume'],
-  ui: ['kind', 'text', 'assetId', 'left', 'top'],
+  ui: ['kind', 'text', 'assetId', 'left', 'top', 'value'],
   script: ['source', 'language', 'assetId'],
   keyboardMovement: ['speed'],
   characterController: ['mode', 'height', 'radius', 'speed', 'acceleration', 'airControl', 'jumpHeight', 'stepHeight', 'slope'],

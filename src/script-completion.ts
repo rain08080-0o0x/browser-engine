@@ -18,6 +18,18 @@ const cppMethods = methods.slice(0, 9).concat([
   ['vector', 'name, axis, fallback'], ['text', 'name, output, capacity'],
 ]);
 const inputMethods = [['pressed', 'action'], ['justPressed', 'action'], ['justReleased', 'action'], ['axis', 'action']];
+const combatMethods = [
+  ['playAnimation', 'id, clip, loop, speed'], ['stopAnimation', 'id'], ['setRotation', 'id, x, y, z'],
+  ['setObjectMoveVelocity', 'id, x, z'], ['setUiValue', 'id, value'],
+  ['queryHitCount', ''], ['queryHitDistance', 'index'],
+  ['saveData', 'key, value'], ['loadData', 'key'], ['deleteData', 'key'],
+];
+const scriptQueries = [['raycast', 'request, origin, direction, distance, filter'],
+  ['overlapSphere', 'request, origin, radius, filter'], ['queryHitId', 'index'],
+  ['queryHitPoint', 'index'], ['queryHitNormal', 'index'], ['saveStatus', ''], ['saveValue', '']];
+const cppQueries = [['raycast', 'request, x, y, z, dx, dy, dz, distance, filter'],
+  ['overlapSphere', 'request, x, y, z, radius, filter'], ['queryHitId', 'index, output, capacity'],
+  ['queryHitPoint', 'index, axis'], ['queryHitNormal', 'index, axis'], ['saveStatus', 'output, capacity'], ['saveValue', 'output, capacity']];
 const csharpMethods = methods.concat([
   ['number', 'name, fallback'], ['boolean', 'name, fallback'], ['vector', 'name'], ['text', 'name, fallback'],
   ['transform', 'position, rotation, scale'],
@@ -25,6 +37,8 @@ const csharpMethods = methods.concat([
 const events = [
   ['onStart', '', '再生開始'], ['onUpdate', 'deltaTime', '固定更新'], ['onTriggerEnter', 'otherId', 'トリガーに入ったとき'],
   ['onAction', 'actionId', 'UI操作'], ['onSpawn', 'objectId', 'オブジェクト生成'], ['onDestroy', 'objectId', 'オブジェクト削除'],
+  ['onAnimationEnd', 'clip', 'アニメーション終了'], ['onQueryResult', 'requestId', '当たり判定の検索結果'],
+  ['onSaveResult', 'key', 'セーブデータの読み書き結果'],
 ];
 const headers = 'algorithm array assert.h cctype cfloat cmath cstddef cstdint cstdio cstdlib cstring ctime fstream functional iostream limits map math.h memory numeric optional queue random set sstream stdarg.h stdbool.h stddef.h stdint.h stdio.h string string_view tuple unordered_map unordered_set utility vector'.split(' ');
 const cppStd = 'array clamp cout deque find find_if function make_pair make_shared make_unique map max min move optional ostringstream pair queue set shared_ptr sort sqrt string string_view tuple unique_ptr unordered_map unordered_set vector'.split(' ');
@@ -133,6 +147,7 @@ export function scriptCompletions(context: CompletionContext, { language, variab
     if (nested) return tokenResult(context, callOptions(language === 'cpp'
       ? inputMethods.map(([name, parameters]) => [name, name === 'axis' ? 'action, axis' : parameters]) : inputMethods, language));
     const members = callOptions(language === 'cpp' ? cppMethods : language === 'csharp' ? csharpMethods : methods, language);
+    members.push(...callOptions([...combatMethods, ...(language === 'cpp' ? cppQueries : scriptQueries)], language));
     members.push(option(language === 'csharp' ? 'Input' : 'input', 'namespace'));
     if (language !== 'cpp') members.push(...['objectId', 'position'].map(name =>
       option(language === 'csharp' ? pascal(name) : name, 'property')));

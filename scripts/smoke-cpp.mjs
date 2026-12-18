@@ -74,3 +74,27 @@ for (const expected of ['3', '4']) {
   assert.deepEqual(received.shift()?.commands?.map(command => command.text), [expected]);
 }
 console.log('Naraku C++ headers, libc++ operations, global map, logging and WASI isolation verified.');
+
+const combat = await compiler(`void onStart() {
+  engine::raycast("swing", 0, 1, 0, 0, 0, 1, 2, engine::QueryFilter::Actors);
+  engine::saveData("wins", "1");
+}
+void onQueryResult() {
+  if (engine::queryHitCount() == 1) engine::log("hit");
+}
+void onSaveResult() {
+  char status[8];
+  if (engine::saveStatus(status, sizeof status) == 5) engine::log("saved");
+}`);
+await import('../src/wasm-script-worker.ts?combat');
+await self.onmessage({ data: { kind: 'init', source: combat, properties: {}, spawnPrefix: 'test' } });
+assert.deepEqual(received.shift(), { commands: [] });
+await self.onmessage({ data: { kind: 'event', name: 'onStart', payload: {} } });
+assert.deepEqual(received.shift()?.commands, [
+  { type: 'raycast', id: 'swing', origin: [0, 1, 0], direction: [0, 0, 1], distance: 2, filter: 'actors' },
+  { type: 'saveData', id: 'wins', value: '1' },
+]);
+await self.onmessage({ data: { kind: 'event', name: 'onQueryResult', payload: { hits: [{ id: 'enemy', distance: 1 }] } } });
+assert.equal(received.shift()?.commands?.[0]?.text, 'hit');
+await self.onmessage({ data: { kind: 'event', name: 'onSaveResult', payload: { save: { status: 'saved', value: '' } } } });
+assert.equal(received.shift()?.commands?.[0]?.text, 'saved');

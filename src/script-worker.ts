@@ -27,6 +27,22 @@ const __run = (() => {
     jump: height => push({ type: 'jump', height }),
     isGrounded: () => state?.grounded ?? false,
     setMoveVelocity: (x, z) => push({ type: 'velocity', x, z }),
+    setObjectMoveVelocity: (id, x, z) => push({ type: 'velocity', id, x, z }),
+    setRotation: (id, x, y, z) => push({ type: 'rotation', id, x, y, z }),
+    playAnimation: (id, clip, loop = false, speed = 1) => push({ type: 'playAnimation', id, clip, loop, speed }),
+    stopAnimation: id => push({ type: 'stopAnimation', id }),
+    raycast: (id, origin, direction, distance, filter = 'all') => push({ type: 'raycast', id, origin, direction, distance, filter }),
+    overlapSphere: (id, origin, radius, filter = 'all') => push({ type: 'overlapSphere', id, origin, radius, filter }),
+    queryHitCount: () => state?.hits?.length ?? 0,
+    queryHitId: index => state?.hits?.[index]?.id ?? '',
+    queryHitDistance: index => state?.hits?.[index]?.distance ?? -1,
+    queryHitPoint: index => [...(state?.hits?.[index]?.point ?? [])],
+    queryHitNormal: index => [...(state?.hits?.[index]?.normal ?? [])],
+    saveData: (id, value) => push({ type: 'saveData', id, value }),
+    loadData: id => push({ type: 'loadData', id }),
+    deleteData: id => push({ type: 'deleteData', id }),
+    saveStatus: () => state?.save?.status ?? '',
+    saveValue: () => state?.save?.value ?? '',
     move: (x, y, z) => push({ type: 'move', x, y, z }),
     log: text => push({ type: 'log', text: String(text).slice(0, 512) }),
     loadScene: id => push({ type: 'scene', id }),
@@ -35,6 +51,7 @@ const __run = (() => {
       push({ type: 'addUi', id, kind, text, left, top, assetId }),
     setEnabled: (id, enabled) => push({ type: 'enabled', id, enabled }),
     setText: (id, text) => push({ type: 'text', id, text: String(text).slice(0, 200) }),
+    setUiValue: (id, value) => push({ type: 'uiValue', id, value }),
     get objectId() { return state?.objectId; },
     spawn: (templateId, transform) => {
       if (!commands || commands.length >= 32) return null;
@@ -63,6 +80,9 @@ const __run = (() => {
         : name === 'onUpdate' ? (typeof onUpdate === 'function' ? onUpdate : undefined)
         : name === 'onTriggerEnter' ? (typeof onTriggerEnter === 'function' ? onTriggerEnter : undefined)
         : name === 'onAction' ? (typeof onAction === 'function' ? onAction : undefined)
+        : name === 'onAnimationEnd' ? (typeof onAnimationEnd === 'function' ? onAnimationEnd : undefined)
+        : name === 'onQueryResult' ? (typeof onQueryResult === 'function' ? onQueryResult : undefined)
+        : name === 'onSaveResult' ? (typeof onSaveResult === 'function' ? onSaveResult : undefined)
         : (typeof onDestroy === 'function' ? onDestroy : undefined);
       callback?.(payload.argument);
       return stringify(commands);

@@ -24,6 +24,7 @@ import type { createRuntime } from './runtime';
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
+const searchText = (value: string) => value.trim().normalize('NFKC').toLowerCase();
 const fields = [
   ['position', '位置'], ['rotation', '回転 (°)'], ['scale', '拡縮'],
 ] as const;
@@ -36,6 +37,8 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   let saveRevision = 0;
   let busy = false;
   const assetOpen = element<HTMLInputElement>('asset-open');
+  const hierarchySearch = element<HTMLInputElement>('hierarchy-search');
+  const assetSearch = element<HTMLInputElement>('asset-search');
   const saveStatus = element('save-status');
   const selectedFiles = () => Object.fromEntries(project.assets.map(asset => [asset.sha256, files[asset.sha256]]));
   function scheduleSave() {
@@ -208,7 +211,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     return true;
   }
 
-  function renderPanels() {
+  function renderHierarchy() {
     const hierarchy = element('nodes');
     const focused = document.activeElement;
     const focusedId = focused instanceof HTMLElement && hierarchy.contains(focused) ? focused.dataset.nodeId : undefined;
@@ -222,7 +225,22 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
     const scroll = { top: hierarchy.scrollTop, left: hierarchy.scrollLeft };
     const byParent = new Map<string | null, ReturnType<typeof nodes>>();
-    for (const node of nodes()) {
+    const entries = nodes();
+    const query = searchText(hierarchySearch.value);
+    const byId = new Map(entries.map(node => [node.id, node]));
+    const visible = new Set<string>();
+    if (query) {
+      for (const node of entries) {
+        if (![node.name, node.id].some(value => searchText(value).includes(query))) continue;
+        let match = byId.get(node.id);
+        while (match && !visible.has(match.id)) {
+          visible.add(match.id);
+          match = match.parentId === null ? undefined : byId.get(match.parentId);
+        }
+      }
+    }
+    for (const node of entries) {
+      if (query && !visible.has(node.id)) continue;
       const siblings = byParent.get(node.parentId) ?? [];
       siblings.push(node);
       byParent.set(node.parentId, siblings);
@@ -245,7 +263,10 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
           select(node.id);
           if (editorMain.dataset.panel === 'hierarchy') setMobilePanel();
         };
-        if (byParent.has(node.id)) {
+        if (byParent.has(node.id) && query) {
+          row.append(button);
+          item.append(row, branch(node.id));
+        } else if (byParent.has(node.id)) {
           const children = branch(node.id);
           const disclosure = document.createElement('button');
           disclosure.className = 'hierarchy-disclosure';
@@ -273,7 +294,11 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       return list;
     }
     resetHierarchyDrag();
-    hierarchy.replaceChildren(branch(null));
+    if (query && !visible.size) {
+      const empty = document.createElement('p');
+      empty.textContent = '該当するオブジェクトがありません。';
+      hierarchy.replaceChildren(empty);
+    } else hierarchy.replaceChildren(branch(null));
     hierarchy.scrollTo(scroll);
     const selectionKey = JSON.stringify([scope, selected]);
     if (selectionKey !== lastTreeSelection) {
@@ -289,6 +314,10 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       }
     }
     if (focusedId) hierarchy.querySelector<HTMLElement>(`.hierarchy-node[data-node-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function renderPanels() {
+    renderHierarchy();
     const node = nodes().find(candidate => candidate.id === selected)!;
     const descendants = new Set(subtree(editingScene(), node.id).map(item => item.id));
     const linked = findPrefab(project, editingSceneId, node.id);
@@ -381,6 +410,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
   }
 
   function load(next: Project, nextPlaying: boolean, prepared?: { project: Project; files: AssetFiles }) {
+    if (!next.saveId) next = { ...next, saveId: crypto.randomUUID() };
     resetHierarchyDrag();
     view.detach();
     loaded = runtime.load(prepared?.project ?? next, nextPlaying, prepared?.files ?? files,
@@ -412,6 +442,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     element('assets-panel').hidden = playing;
     element<HTMLButtonElement>('sample').disabled = playing;
     element<HTMLButtonElement>('character-course').disabled = playing;
+    element<HTMLButtonElement>('combat-course').disabled = playing;
     element<HTMLButtonElement>('input-settings').disabled = playing;
     status.textContent = playing ? (touchGameplay ? '画面のスティックで移動' : 'WASD または矢印キーで移動') : project.name;
     renderEditorUi();
@@ -688,7 +719,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
   }
 
-  function renderPrefabs() {
+  function renderPrefabs(query: string) {
     const list = element('prefab-list');
     list.replaceChildren();
     const register = element<HTMLButtonElement>('register-prefab');
@@ -704,6 +735,7 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       if (name) edit(next => { registerPrefab(next, editingScene(next), selected, name); return selected; });
     };
     for (const definition of project.prefabs?.definitions ?? []) {
+      if (query && !searchText(definition.name).includes(query)) continue;
       const row = document.createElement('div');
       row.className = 'asset-item';
       row.append(document.createTextNode(definition.name),
@@ -730,13 +762,16 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
         }));
       list.append(row);
     }
+    if (query && !list.childElementCount) list.textContent = '該当するPrefabがありません。';
   }
 
   function renderAssets() {
     const list = element('asset-list');
     list.replaceChildren();
-    renderPrefabs();
+    const query = searchText(assetSearch.value);
+    renderPrefabs(query);
     for (const asset of project.assets) {
+      if (query && ![asset.name, asset.kind, asset.id].some(value => searchText(value).includes(query))) continue;
       const row = document.createElement('div');
       row.className = 'asset-item';
       row.append(document.createTextNode(asset.name));
@@ -776,7 +811,10 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
       row.append(remove);
       list.append(row);
     }
+    if (query && !list.childElementCount) list.textContent = '該当する素材がありません。';
   }
+  hierarchySearch.oninput = renderHierarchy;
+  assetSearch.oninput = renderAssets;
   assetOpen.onchange = async () => {
     const chosen = Array.from(assetOpen.files ?? []);
     assetOpen.value = '';
@@ -915,18 +953,17 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     } finally { busy = false; }
   };
 
-  element('sample').onclick = async () => {
+  async function openSample(getSample: () => Promise<{ project: Project; files: AssetFiles }>, selectActor = false) {
     if (busy || playing || view.dragging) return;
     busy = true;
     const previous = snapshot();
     const earlierFiles = files;
     try {
-      const { loadIslandSample } = await import('./samples/island');
-      const sample = await loadIslandSample();
+      const sample = await getSample();
       files = { ...files, ...sample.files };
       componentDrafts.clear();
       editingSceneId = sample.project.startSceneId;
-      selected = startScene(sample.project).activeCameraId;
+      selected = selectActor ? 'actor' : startScene(sample.project).activeCameraId;
       load(sample.project, false);
       history.record(previous);
       refreshHistory();
@@ -940,7 +977,9 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     } finally {
       busy = false;
     }
-  };
+  }
+  element('sample').onclick = () => openSample(async () => (await import('./samples/island')).loadIslandSample());
+  element('combat-course').onclick = () => openSample(async () => (await import('./combat-course')).createCombatCourse(), true);
 
   element('save').onclick = () => {
     try {
@@ -982,5 +1021,6 @@ export function startEditor(canvas: HTMLCanvasElement, runtime: ReturnType<typeo
     }
   };
   load(initial, false);
+  if (!initial.saveId) scheduleSave();
   element('actions').hidden = false;
 }

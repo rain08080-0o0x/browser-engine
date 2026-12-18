@@ -1,5 +1,7 @@
 import { createCharacterPhysics, loadCharacterPhysics } from './character-physics';
 import { createFollowCamera } from './follow-camera';
+import { createSceneAnimations, type AnimationRequest } from './scene-animation';
+import { createSceneQueries, type SceneQuery } from './scene-queries';
 import type { InputSnapshot } from './input-config';
 import { createPhysics } from './physics';
 import type { GameAction } from './project';
@@ -36,6 +38,7 @@ export function createScene(
   onTrigger: (trigger: string, actor: string) => void,
   scriptedVelocity: (id: string) => Vector3 | undefined,
   report: (message: string, id: string) => void,
+  onAnimationEnd: (id: string, clip: string) => void = () => {},
 ) {
   const scene = new Scene(engine);
   scene.clearColor = new Color4(0.09, 0.13, 0.20, 1);
@@ -51,6 +54,18 @@ export function createScene(
   const cleanup = new Map<string, () => void>();
   let animationsPaused = false;
   const physics = editing ? undefined : createPhysics(movement, scriptedVelocity, dispatch, onTrigger);
+  const animations = createSceneAnimations(onAnimationEnd);
+  const loadingModels = new Set<string>();
+  const pendingAnimation = new Map<string, AnimationRequest | null>();
+  let queries: Promise<ReturnType<typeof createSceneQueries> | undefined> | undefined;
+  let queryWorld: ReturnType<typeof createSceneQueries> | undefined;
+
+  function* colliderBounds() { yield* physics?.bounds() ?? []; yield* advanced?.bounds() ?? []; }
+
+  function playAnimation(id: string, request: AnimationRequest) {
+    if (loadingModels.has(id)) pendingAnimation.set(id, request);
+    else if (nodes.has(id) && !animations.play(id, request)) report(`アニメーションが見つかりません: ${request.clip}`, id);
+  }
 
   function add(source: SceneNode) {
     const node = new TransformNode(source.id, scene);
@@ -63,6 +78,9 @@ export function createScene(
       cleanup.delete(source.id);
       nodes.delete(source.id);
       sources.delete(source.id);
+      loadingModels.delete(source.id);
+      pendingAnimation.delete(source.id);
+      animations.remove(source.id);
       advancedRemovals.get(source.id)?.();
       advancedRemovals.delete(source.id);
       followers.delete(source.id);
@@ -136,6 +154,7 @@ export function createScene(
               const asset = assets.find(item => item.id === component.assetId)!;
               const bytes = files[asset.sha256];
               if (!bytes) throw new Error(`モデル素材がありません: ${asset.name}`);
+              loadingModels.add(source.id);
               tasks.push(LoadAssetContainerAsync(bytes, scene, { pluginExtension: '.glb' }).then(container => {
                 if (removed) { container.dispose(); return; }
                 container.addAllToScene();
@@ -145,10 +164,13 @@ export function createScene(
                   decorate(mesh);
                 }
                 for (const animation of container.animationGroups) animation.stop();
-                if (component.animation) {
-                  const { clip, loop, speed } = component.animation;
-                  container.animationGroups.find(group => group.name === clip)?.start(loop, speed);
-                }
+                animations.add(source.id, node, container.animationGroups);
+                const request = pendingAnimation.has(source.id) ? pendingAnimation.get(source.id) : component.animation;
+                if (request && !animations.play(source.id, request)) report(`アニメーションが見つかりません: ${request.clip}`, source.id);
+              }).finally(() => {
+                if (removed) return;
+                loadingModels.delete(source.id);
+                pendingAnimation.delete(source.id);
               }));
               break;
             }
@@ -184,6 +206,7 @@ export function createScene(
     disposed = true;
     for (const remove of cleanup.values()) remove();
     advanced?.dispose();
+    queryWorld?.dispose();
     scene.dispose();
   }
   try {
@@ -194,7 +217,7 @@ export function createScene(
     scene.activeCamera = cameras.get(data.activeCameraId)!;
     const needsAdvanced = !editing && data.nodes.some(node => node.components.some(component =>
       component.type === 'characterController' || component.type === 'followCamera'));
-    if (needsAdvanced) pending.push(loadCharacterPhysics().then(rapier => {
+    const advancedReady = needsAdvanced ? loadCharacterPhysics().then(rapier => {
       if (disposed) return;
       advanced = createCharacterPhysics(rapier, scriptedVelocity, onTrigger, dispatch);
       for (const source of sources.values()) {
@@ -205,11 +228,27 @@ export function createScene(
         if (follow && camera) followers.set(source.id, createFollowCamera(camera, node, follow,
           () => nodes.get(follow.targetId), () => report('追従対象が見つかりません。', source.id)));
       }
-    }));
+    }) : undefined;
+    if (advancedReady) pending.push(advancedReady);
     return {
       scene, nodes, cameras,
       get simulationReady() { return !needsAdvanced || advanced !== undefined; },
-      *colliderBounds() { yield* physics?.bounds() ?? []; yield* advanced?.bounds() ?? []; },
+      colliderBounds, playAnimation,
+      stopAnimation(id: string) {
+        if (loadingModels.has(id)) pendingAnimation.set(id, null);
+        else animations.stop(id);
+      },
+      async query(request: SceneQuery, id: string) {
+        queries ??= loadCharacterPhysics().then(rapier => {
+          if (disposed) return undefined;
+          return queryWorld = createSceneQueries(rapier);
+        }).catch(error => { queries = undefined; throw error; });
+        const world = await queries;
+        await advancedReady;
+        if (!world || disposed) return [];
+        world.sync(colliderBounds());
+        return world.query(request, id);
+      },
       setPaused(paused: boolean) {
         if (animationsPaused === paused) return;
         animationsPaused = paused;
@@ -219,15 +258,7 @@ export function createScene(
         });
       },
       stepAnimations(seconds: number) {
-        for (const group of scene.animationGroups) {
-          const animation = group.targetedAnimations[0]?.animation;
-          const active = group.animatables[0];
-          if (!animation || !active) continue;
-          const span = group.to - group.from;
-          const next = active.masterFrame + seconds * animation.framePerSecond * group.speedRatio;
-          group.goToFrame(group.loopAnimation && span > 0 && next > group.to
-            ? group.from + (next - group.from) % span : Math.min(group.to, next));
-        }
+        for (const group of scene.animationGroups) animations.step(group, seconds);
       },
       ready: Promise.all(pending),
       add,

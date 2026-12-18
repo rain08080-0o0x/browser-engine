@@ -93,7 +93,7 @@ export function openInputEditor(initial: InputAction[] | undefined, save: (actio
         }, device => bindingNames[device]));
         if (binding.device === 'key') attach(row, value('キー', binding.code, input => binding.code = input.value, true));
         if (binding.device === 'pad') attach(row, value('番号', binding.index, input => binding.index = input.valueAsNumber));
-        if (binding.device === 'touch') field(row, 'ボタン', select(['jump', 'dash'] as const,
+        if (binding.device === 'touch') field(row, 'ボタン', select(['jump', 'dash', 'attack'] as const,
           binding.control, control => binding.control = control));
         if (binding.device === 'keys') {
           for (const [axis, label] of [['left', '左'], ['right', '右'], ['up', '上'], ['down', '下']] as const) {

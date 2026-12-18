@@ -4,6 +4,7 @@ import { subtree } from './scene-edit';
 import type { SceneData, SceneNode } from './project';
 import { createScriptHost, type ScriptCommand, type ScriptPayload } from './script-host';
 import { createGameUi } from './game-ui';
+import { accessGameSave } from './game-saves';
 import type { GameAction } from './project';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -57,6 +58,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   let assetFiles: AssetFiles = {};
   const diagnostics = document.getElementById('script-log')!;
   const scripts = new Map<string, ReturnType<typeof createScriptHost>>();
+  const pendingRequests = new WeakMap<ReturnType<typeof createScriptHost>, number>();
   const retiringScripts = new Set<ReturnType<typeof createScriptHost>>();
   function report(message: string, level: LogLevel = 'error', nodeId?: string, category = '実行') {
     if (player && !diagnosticsEnabled) return;
@@ -82,6 +84,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   }, () => input.syncButtons());
   const input = createGameInput(canvas, keys, () => touch);
   const velocities = new Map<string, Vector3>();
+  const velocityOwners = new Map<string, string>();
   const movementKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
   const liveKeys = () => Array.from(new Set([...keys, ...touch.keys]));
   const pressed = (...codes: string[]) => Number(codes.some(code =>
@@ -188,13 +191,21 @@ export function createRuntime(canvas: HTMLCanvasElement) {
         command => { if (current === owner) applyScript(node.id, command); },
         message => {
           if (current !== owner) return;
-          velocities.delete(node.id);
+          releaseVelocity(node.id);
           report(`${node.name}: ${message}`, 'error', node.id, 'スクリプト');
         });
       scripts.set(node.id, script);
       if (spawned) script.event('onSpawn', () => payload(node.id, node.id));
       script.event('onStart', () => payload(node.id));
     } catch (error) { report(`${node.name}: ${String(error)}`, 'error', node.id, 'スクリプト'); }
+  }
+
+  function releaseVelocity(id: string) {
+    for (const [target, owner] of velocityOwners) {
+      if (target !== id && owner !== id) continue;
+      velocityOwners.delete(target);
+      velocities.delete(target);
+    }
   }
 
   function destroy(id: string, notify = true) {
@@ -216,7 +227,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       scripts.delete(nodeId);
       pendingInput.delete(nodeId);
       nodeNames.delete(nodeId);
-      velocities.delete(nodeId);
+      releaseVelocity(nodeId);
       ui?.removeNode(nodeId);
     }
     for (const [nodeId] of removed.reverse()) current.remove(nodeId);
@@ -271,13 +282,66 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     }
   }
 
+  function scriptRequest(id: string, requestId: string, event: 'onQueryResult' | 'onSaveResult',
+    work: () => Promise<Pick<ScriptPayload, 'hits' | 'save'>>, fallback: Pick<ScriptPayload, 'hits' | 'save'>,
+    failure: string) {
+    const owner = current;
+    const script = scripts.get(id);
+    if (!owner || !script) return;
+    const count = pendingRequests.get(script) ?? 0;
+    if (count >= 8) return;
+    pendingRequests.set(script, count + 1);
+    const stillActive = () => current === owner && scripts.get(id) === script;
+    const result = work().catch(error => {
+      if (stillActive()) report(`${failure}: ${String(error)}`, 'warning', id);
+      return fallback;
+    }).then(values => {
+      pendingRequests.set(script, (pendingRequests.get(script) ?? 1) - 1);
+      if (stillActive()) script.event(event, () => ({ ...payload(id, requestId), ...values }));
+    });
+    trackAssets(result);
+  }
+
   function applyScript(id: string, command: ScriptCommand) {
     if (debugState !== 'running' && debugBudget-- <= 0) return;
     switch (command.type) {
       case 'spawn': spawn(command); break;
       case 'destroy': destroy(command.id); break;
       case 'jump': current?.jump(id, command.height); break;
-      case 'velocity': velocities.set(id, new Vector3(command.x, 0, command.z)); break;
+      case 'velocity': {
+        const target = command.id ?? id;
+        if (current?.nodes.has(target)) {
+          velocities.set(target, new Vector3(command.x, 0, command.z));
+          velocityOwners.set(target, id);
+        }
+        break;
+      }
+      case 'rotation': {
+        const target = current?.nodes.get(command.id);
+        if (!target) break;
+        const radians = Math.PI / 180;
+        target.rotationQuaternion = null;
+        target.rotation.set(command.x * radians, command.y * radians, command.z * radians);
+        break;
+      }
+      case 'playAnimation': current?.playAnimation(command.id, command); break;
+      case 'stopAnimation': current?.stopAnimation(command.id); break;
+      case 'raycast':
+      case 'overlapSphere': {
+        const owner = current;
+        if (owner) scriptRequest(id, command.id, 'onQueryResult', async () => ({ hits: await owner.query(command, id) }),
+          { hits: [] }, '当たり判定を検索できません');
+        break;
+      }
+      case 'saveData':
+      case 'loadData':
+      case 'deleteData': {
+        if (!projectData) break;
+        const projectKey = JSON.stringify([player ? 'player' : 'preview', projectData.saveId ?? projectData.id]);
+        scriptRequest(id, command.id, 'onSaveResult', async () => ({ save: await accessGameSave(projectKey, command) }),
+          { save: { status: 'error', value: '' } }, 'ゲームデータを読み書きできません');
+        break;
+      }
       case 'setPosition': current?.nodes.get(command.id)?.position.set(command.x, command.y, command.z); break;
       case 'moveObject': current?.nodes.get(command.id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
       case 'move': current?.nodes.get(id)?.position.addInPlaceFromFloats(command.x, command.y, command.z); break;
@@ -291,6 +355,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       case 'addUi': ui?.addWidget(command); break;
       case 'enabled': current?.nodes.get(command.id)?.setEnabled(command.enabled); break;
       case 'text': ui?.setText(command.id, command.text); break;
+      case 'uiValue': ui?.setValue(command.id, command.value); break;
     }
   }
 
@@ -305,13 +370,15 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     const next = createScene(engine, source, movement, !playing, project.assets, files, dispatch, (trigger, actor) => {
       scripts.get(trigger)?.event('onTriggerEnter', () => payload(trigger, actor));
       scripts.get(actor)?.event('onTriggerEnter', () => payload(actor, trigger));
-    }, id => velocities.get(id), (message, id) => report(message, 'warning', id));
+    }, id => velocities.get(id), (message, id) => report(message, 'warning', id),
+    (id, clip) => scripts.get(id)?.event('onAnimationEnd', () => payload(id, clip)));
     clearKeys();
     input.configure(project.input, playing);
     inputFrame = {};
     pendingInput.clear();
     stagedInput = {};
     velocities.clear();
+    velocityOwners.clear();
     accumulator = 0;
     nextSceneId = undefined;
     projectData = project;
@@ -342,7 +409,9 @@ export function createRuntime(canvas: HTMLCanvasElement) {
     touch.show(playing && source.nodes.some(node => node.components.some(component =>
       component.type === 'keyboardMovement' || component.type === 'characterController' || component.type === 'followCamera') ||
       (node.components.some(component => component.type === 'script') && node.components.some(component =>
-        component.type === 'mesh' || (component.type === 'collider' && component.mode === 'dynamic')))));
+        component.type === 'mesh' || (component.type === 'collider' && component.mode === 'dynamic')))),
+    project.input?.some(action => action.type === 'button' && action.bindings.some(binding =>
+      binding.device === 'touch' && binding.control === 'attack')));
     controlledNodeId = playing ? source.nodes.find(node =>
       node.components.some(component => component.type === 'keyboardMovement' || component.type === 'characterController'))?.id ??
       source.nodes.find(node => node.components.some(component => component.type === 'script') &&

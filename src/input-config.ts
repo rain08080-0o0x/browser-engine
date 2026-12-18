@@ -6,7 +6,7 @@ const deviceAxis = z.number().int().min(0).max(15);
 const buttonBinding = z.discriminatedUnion('device', [
   z.object({ device: z.literal('key'), code: key }).strict(),
   z.object({ device: z.literal('pad'), index: deviceButton }).strict(),
-  z.object({ device: z.literal('touch'), control: z.enum(['jump', 'dash']) }).strict(),
+  z.object({ device: z.literal('touch'), control: z.enum(['jump', 'dash', 'attack']) }).strict(),
 ]);
 const axisBinding = z.discriminatedUnion('device', [
   z.object({ device: z.literal('keys'), left: key, right: key, down: key, up: key }).strict(),
