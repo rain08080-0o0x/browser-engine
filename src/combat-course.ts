@@ -54,14 +54,15 @@ function onUpdate(dt) {
   const dz = ez - z;
   const distance = Math.hypot(dx, dz);
   const [side, forward] = api.input.axis('Move');
-  const moving = Math.hypot(side, forward) > 0.1;
+  const [vx, vz] = api.cameraMove(side, forward);
+  const length = Math.hypot(vx, vz);
+  const moving = length > 0.1;
   if (moving && !swinging) {
-    const length = Math.hypot(side, forward);
-    facing = [side / length, forward / length];
+    facing = [vx / length, vz / length];
     api.setRotation(player, 0, Math.atan2(facing[0], facing[1]) * 180 / Math.PI, 0);
   }
-  const canMove = !swinging && (distance > 0.77 || dx * side + dz * forward <= 0);
-  api.setMoveVelocity(canMove ? side * 3.6 : 0, canMove ? forward * 3.6 : 0);
+  const canMove = !swinging && (distance > 0.77 || dx * vx + dz * vz <= 0);
+  api.setMoveVelocity(canMove ? vx * 3.6 : 0, canMove ? vz * 3.6 : 0);
   if (api.input.justPressed('Jump') && api.isGrounded()) api.jump(0.7);
   if (api.input.justPressed('Attack') && !swinging) {
     swinging = true;

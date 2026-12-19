@@ -27,6 +27,10 @@ const __run = (() => {
     jump: height => push({ type: 'jump', height }),
     isGrounded: () => state?.grounded ?? false,
     setMoveVelocity: (x, z) => push({ type: 'velocity', x, z }),
+    cameraMove: (side, forward) => {
+      const [x, z] = state?.cameraForward ?? [0, 1];
+      return [side * z + forward * x, forward * z - side * x];
+    },
     setObjectMoveVelocity: (id, x, z) => push({ type: 'velocity', id, x, z }),
     setRotation: (id, x, y, z) => push({ type: 'rotation', id, x, y, z }),
     playAnimation: (id, clip, loop = false, speed = 1) => push({ type: 'playAnimation', id, clip, loop, speed }),

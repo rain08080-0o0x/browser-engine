@@ -51,6 +51,7 @@ export type ScriptPayload = {
   positions: Array<[string, number[]]>;
   keys: string[];
   actions?: InputSnapshot;
+  cameraForward?: [number, number];
   argument?: string | number;
   hits?: QueryHit[];
   save?: SaveResult;

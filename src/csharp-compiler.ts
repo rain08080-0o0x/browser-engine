@@ -9,7 +9,7 @@ const events = {
 const engineMethods = new Set([
   'Log', 'Jump', 'IsGrounded', 'SetMoveVelocity', 'Move', 'LoadScene', 'PlaySound', 'AddUi', 'SetEnabled',
   'SetText', 'Spawn', 'Destroy', 'GetPosition', 'SetPosition', 'MoveObject', 'IsPressed',
-  'SetObjectMoveVelocity', 'SetRotation', 'PlayAnimation', 'StopAnimation', 'SetUiValue', 'Raycast', 'OverlapSphere',
+  'CameraMove', 'SetObjectMoveVelocity', 'SetRotation', 'PlayAnimation', 'StopAnimation', 'SetUiValue', 'Raycast', 'OverlapSphere',
   'QueryHitCount', 'QueryHitId', 'QueryHitDistance', 'QueryHitPoint', 'QueryHitNormal',
   'SaveData', 'LoadData', 'DeleteData', 'SaveStatus', 'SaveValue',
 ]);

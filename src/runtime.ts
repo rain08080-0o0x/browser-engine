@@ -14,6 +14,7 @@ import { createRuntimeColliderPreview, type ColliderPreviewMode } from './collid
 import { createTouchControls } from './touch-controls';
 
 const fixedSeconds = 1 / 60;
+const cameraLocalForward = Vector3.Forward();
 type DebugState = 'running' | 'pausing' | 'paused' | 'stepping';
 type LogLevel = 'log' | 'warning' | 'error';
 
@@ -25,6 +26,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
   let audioStarted = false;
   let accumulator = 0;
   let running = false;
+  const cameraForward = Vector3.Zero();
   let debugState: DebugState = 'running';
   let debugDeadline = 0;
   let debugBudget = 0;
@@ -155,6 +157,9 @@ export function createRuntime(canvas: HTMLCanvasElement) {
 
   function payload(id: string, argument?: string | number, actions = inputFrame): ScriptPayload {
     const nodes = current?.nodes;
+    const camera = current?.scene.activeCamera;
+    camera?.getDirectionToRef(cameraLocalForward, cameraForward);
+    const horizontal = camera ? Math.hypot(cameraForward.x, cameraForward.z) : 0;
     return {
       objectId: id,
       grounded: current?.grounded(id) ?? false,
@@ -162,6 +167,7 @@ export function createRuntime(canvas: HTMLCanvasElement) {
       positions: nodes ? Array.from(nodes, ([nodeId, node]) => [nodeId, node.position.asArray()]) : [],
       keys: stepKeys ?? liveKeys(),
       actions,
+      cameraForward: horizontal > 1e-6 ? [cameraForward.x / horizontal, cameraForward.z / horizontal] : [0, 1],
       argument,
     };
   }

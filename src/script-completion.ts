@@ -24,7 +24,7 @@ const combatMethods = [
   ['queryHitCount', ''], ['queryHitDistance', 'index'],
   ['saveData', 'key, value'], ['loadData', 'key'], ['deleteData', 'key'],
 ];
-const scriptQueries = [['raycast', 'request, origin, direction, distance, filter'],
+const scriptQueries = [['cameraMove', 'side, forward'], ['raycast', 'request, origin, direction, distance, filter'],
   ['overlapSphere', 'request, origin, radius, filter'], ['queryHitId', 'index'],
   ['queryHitPoint', 'index'], ['queryHitNormal', 'index'], ['saveStatus', ''], ['saveValue', '']];
 const cppQueries = [['raycast', 'request, x, y, z, dx, dy, dz, distance, filter'],

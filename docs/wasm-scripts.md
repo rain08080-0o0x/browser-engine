@@ -96,6 +96,8 @@ public class Player
 
 「戦闘サンプル」のプレイヤーに、敵を含む戦闘処理をまとめています。HPはゲーム側の変数で管理し、ゲームUIの `meter` を `setUiValue(id, 0〜1)` で更新します。ゲージの初期値はインスペクターで変更できます。
 
+JavaScriptの `api.cameraMove(side, forward)` とC#の `Engine.CameraMove(side, forward)` は、画面右・奥に対する入力をワールド座標の `[x, z]` に変換します。カメラの上下角度は水平移動に影響せず、変換した成分は移動方向やキャラクターの向きに使えます。
+
 - `api.playAnimation(id, clip, loop = false, speed = 1)` は、対象のGLBに含まれるクリップを再生します。再生中の同じクリップを同じ設定で指定しても先頭に戻りません。自然終了時は対象自身の `onAnimationEnd(clip)` が呼ばれます。`api.stopAnimation(id)` で停止できます。
 - `api.raycast(requestId, origin, direction, distance, filter = 'all')` は、ワールド座標からレイを飛ばし、最初に当たった形状を返します。方向は正規化されます。`api.overlapSphere(requestId, center, radius, filter = 'all')` は球と重なる形状を、中心が近い順に最大16件返します。
 - `filter` は `all`、`actors`、`solids` から選びます。`actors` は動的箱とキャラクター、`solids` は静的箱です。呼び出し元自身、無効なオブジェクト、トリガーは除外されます。対象は、箱コライダーとキャラクターのカプセルです。
